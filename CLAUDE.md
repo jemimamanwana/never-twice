@@ -7,7 +7,7 @@
 
 ## 0. Rules for the coding agent (Claude Code)
 
-1. **Connect the Forge MCP Server and use it.** Forge APIs, Rovo modules and Teamwork Graph are moving fast (some are EAP/Preview). Before writing any manifest entry or Forge API call, look up the current syntax through the Forge MCP Server (`https://mcp.atlassian.com/v1/forge/mcp`) or developer.atlassian.com. Never guess module names or scopes from memory.
+1. **Connect the Forge MCP Server and use it.** Forge APIs, Rovo modules and Teamwork Graph are moving fast (some are EAP/Preview). Before writing any manifest entry or Forge API call, look up the current syntax through the Forge MCP Server (`https://mcp.atlassian.com/v1/forge/mcp`) or developer.atlassian.com. Never guess module names or scopes from memory. If the MCP server isn't connected in Claude Code, use `node scripts/dev/forge-mcp.cjs <tool> '<json args>'` (e.g. `search-forge-docs`, `get-api-required-scopes`, `list-forge-modules`).
 2. Use **TypeScript** everywhere. Keep functions small. Comment the *why*, not the *what*.
 3. After every feature: `forge lint` → `forge deploy` → `forge install --upgrade` → test it on the dev site → commit. Small commits, clear messages.
 4. If a module or API doesn't work as documented (EAP surprises), **stop and tell me**. Propose a fallback, don't silently hack around it.
@@ -26,7 +26,7 @@ Teams forget. A decision made in a Confluence ADR in March is invisible to the e
 Atlassian's own challenge statement says Teamwork Graph should give teams *"what's already been decided."* Precedent is that idea, built.
 
 ### What it does
-1. **Remembers.** It extracts *decisions* and *lessons* from Confluence (decision macros, ADR pages, postmortems), Jira (comments, resolved incidents) and Bitbucket (PR descriptions) into a structured Decision Ledger, and links each one to people, work and goals.
+1. **Remembers.** It extracts *decisions* and *lessons* from Confluence (decision macros, ADR pages, postmortems) and Jira (comments, resolved incidents) into a structured Decision Ledger, and links each one to people, work and goals.
 2. **Watches.** When someone creates or edits a Jira work item, Precedent checks it against the ledger. If the work conflicts with a past decision or resembles a past incident, it raises a **Precedent Alert** on the issue, with the evidence, who decided, and when.
 3. **Answers.** A Rovo agent ("Precedent") answers *"why did we choose Postgres?"*, *"has this been tried before?"*, *"who knows about payments retries?"*, citing its sources.
 4. **Travels.** The same tools are exposed as an **MCP server**, so a developer in Claude Code or Cursor can ask "has the team decided anything about retries?" *before* writing the code.
@@ -36,7 +36,7 @@ Atlassian's own challenge statement says Teamwork Graph should give teams *"what
 - **Main category:** Apps for Software Teams
 - **Bonus 1, Best Agents:** `rovo:agent` + reusable `rovo:action`s
 - **Bonus 2, Best app with Atlassian MCP:** `rovo:mcp` exposing the same actions
-- **Bonus 3, Teamwork Graph:** consumes the TWG API (who-knows / related work / goals)
+- **Bonus 3, Teamwork Graph:** consumes the TWG API to enrich who-knows, related work and goals (the ledger works without it)
 - **Bonus 4, Marketplace:** submitted for listing (review ticket link is enough)
 
 > Note: an app can call the TWG API **or** provide a TWG connector, **not both**. We **consume** the API.
@@ -49,15 +49,15 @@ Atlassian's own challenge statement says Teamwork Graph should give teams *"what
                 ┌────────────────────────── Forge app "Precedent" (Runs on Atlassian) ──────────────────────────┐
  Jira events ──▶│ triggers ─▶ Ingest pipeline ─▶ Extractors (ADF decision nodes, patterns, postmortem parser)    │
  Confluence ───▶│                                   │                                                           │
- Bitbucket ────▶│                                   ▼                                                           │
- Scheduled ────▶│                        Decision Ledger (Forge storage: custom entities / Forge SQL)           │
+                │                                   ▼                                                           │
+ Scheduled ────▶│                        Decision Ledger (Forge storage: custom entities)                       │
                 │                                   │                                                           │
                 │            ┌──────────────────────┼─────────────────────────┐                                 │
                 │            ▼                      ▼                         ▼                                 │
-                │   Precedent Engine        Rovo actions (tools)        TWG client (asUser)                     │
-                │   (BM25 + signals          search_decisions           people/work/goal                        │
-                │    scoring, conflict       check_precedent            relationships via                       │
-                │    classifier)             record_decision            Cypher over GraphQL                     │
+                │   Precedent Engine        Rovo actions (tools)        TWG client (asUser,                     │
+                │   (BM25 + signals          search_decisions           enrichment only)                        │
+                │    scoring, conflict       check_precedent            people/work/goal via                    │
+                │    classifier)             record_decision            persisted Cypher queries                │
                 │            │               who_knows / explain_why                                            │
                 │            ▼                      │                                                           │
                 │  UI: Jira issue panel,    ┌───────┴────────┐                                                  │
@@ -88,7 +88,7 @@ type Precedent = {
   rationale?: string;         // the "why"
   tags: string[];             // normalised keywords + components/labels
   scope: { projectKeys: string[]; components: string[]; spaceKeys: string[] };
-  source: { type: 'confluence'|'jira-comment'|'jira-issue'|'bitbucket-pr'|'manual';
+  source: { type: 'confluence'|'jira-comment'|'jira-issue'|'manual';
             url: string; id: string; excerpt: string; contentHash: string };
   decidedBy: string[];        // accountIds
   decidedAt: string;          // ISO
@@ -135,55 +135,187 @@ Thresholds are configurable on the admin page. Ship sensible defaults, tuned on 
 ### TIER 1: Core MVP (must be done by **Dec 13**)
 - [ ] Forge app scaffold (Jira + Confluence, cross-product), TypeScript, Custom UI with React + Vite
 - [ ] **Seed script** (see §7). Run it first, so everything is built against realistic data.
-- [ ] Ingestion: Confluence pages (decision nodes, ADR template, postmortem template) and Jira comments and issues. Triggers on create/update plus a manual "Rescan" button.
-- [ ] Decision Ledger storage + BM25 index
+- [ ] Ingestion: Confluence pages (decision nodes, ADR template, postmortem template) and Jira comments and issues. Triggers on create/update plus a manual "Rescan" button. Read the decision date from the content (`Date:` field, decision text), never from page `createdAt`, because seeded and migrated pages can't be backdated.
+- [ ] Decision Ledger storage (Forge custom entities, `@forge/kvs`) + BM25 index
 - [ ] Precedent Engine + tests + eval
 - [ ] **Jira issue panel** ("Precedent"): shows alerts with evidence cards (title, statement, decider avatar, date, source link, reasons). Actions: *Acknowledge*, *Override with new decision* (writes a new Precedent that supersedes the old one), *Dismiss (not relevant)*.
-- [ ] Optional issue glance or badge: "⚠ 1 precedent" in the issue context
+- [ ] Optional badge: "⚠ 1 precedent" via `jira:issueContext` with a `status` badge (`jira:issueGlance` is deprecated)
 
 ### TIER 2: Agent + MCP (must be done by **Dec 16**)
 - [ ] `rovo:action`s, all reusable with clean input schemas and descriptions:
   - `search-decisions(query, project?)` → ranked precedents with sources
-  - `check-precedent(issueKey | text)` → alerts with reasons
+  - `check-precedent(issueKey?, text?)` → alerts with reasons. Two optional string inputs, at least one required at runtime: action inputs only support `string`, `integer`, `number` and `boolean`, so union types aren't possible.
   - `record-decision(title, statement, rationale, issueKey?, supersedes?)` → creates a Precedent (+ optional ADR page)
   - `explain-why(topic)` → the decision chain over time (including superseded ones), as a timeline
-  - `who-knows(topic)` → people ranked by involvement (from TWG, see Tier 3; fallback: deciders and commenters in the ledger)
+  - `who-knows(topic)` → people ranked by involvement, **computed from ledger data first** (deciders, commenters, assignees on the matching precedents and their related issues). TWG only enriches this result (Tier 3); it must never be required for an answer.
 - [ ] `rovo:agent` "Precedent" with a tight prompt: always cite sources, never invent decisions, say "no recorded decision" when there isn't one, and offer to record one. Add conversation starters: "Why did we choose…", "Has this been tried before?", "Record a decision".
 - [ ] `rovo:mcp` module exposing the same actions as MCP tools. Document how to connect Claude Code/Cursor to `https://mcp.atlassian.com/forge/<appId>` (external exposure must be enabled by the site admin in Atlassian Administration; document those steps with screenshots).
 
 ### TIER 3: Teamwork Graph + polish (must be done by **Dec 19**)
-- [ ] TWG API client (`requestTeamworkGraph`, **asUser**, Cypher over GraphQL; check the scopes, e.g. `read:graph:jira`, `read:graph:confluence`, via the docs):
-  - `who-knows`: people connected to the issues and pages behind matching precedents
+- [ ] TWG API client as an **enrichment layer** (backend: `requestTeamworkGraph()` from `@forge/api` via `api.asUser()`; frontend: `requestTeamworkGraph` from `@forge/bridge`). Scopes: `read:graph:issue:jira`, `read:graph:page:confluence`, `read:graph:user:atlassian`. **Raw `cypherQuery` is unavailable to new apps:** use curated queries, or register persisted Cypher queries once (TWG query builder or the registration endpoint), store the returned `queryKey`s, and execute them with `customQuery(queryKey, queryParams)`. Registered queries are immutable; changing one means a new `queryKey`.
+  - `who-knows`: start from the ledger ranking (Tier 2). TWG adds people connected to the issues and pages behind the matching precedents, merged in and labelled as coming from TWG.
   - Enrich each precedent with related work and goals ("This decision supports goal: *Reduce payment failures 30%*")
-  - Graceful fallback if TWG returns nothing (the API is Preview; never crash the panel)
+  - **Graceful fallback:** if TWG errors, times out, returns nothing, or there's no user context (triggers and scheduled jobs have no `asUser`), return the ledger-only result unchanged. The API is Preview; never crash the panel or fail an action because of it.
 - [ ] **Confluence macro** "Decision Timeline": embed on any page to show the decision history of a topic, with superseded entries struck through
-- [ ] **Jira global page** "Precedent HQ": ledger browser (search and filter by kind/status/project), alert stats (alerts raised, conflicts caught, overrides), admin settings (thresholds, sources on/off, rescan)
+- [ ] **Jira global page** "Precedent HQ": ledger browser (search and filter by kind/status/project), alert stats (alerts raised, conflicts caught, overrides)
+- [ ] **Jira admin page** "Precedent settings" (`jira:adminPage`): thresholds, sources on/off, rescan. Only one `jira:globalPage` is allowed per app, and admin settings belong here.
 - [ ] Auto-generate a **Confluence ADR page** when a decision is recorded (template: Context / Decision / Consequences / Status / Links)
 - [ ] Design pass: consistent spacing, Atlassian Design System tokens (`@atlaskit/tokens`), empty states, loading skeletons, dark mode
 
 ### TIER 4: Stretch (only if Tiers 1–3 are solid)
-- [ ] Bitbucket: scan PR descriptions; optional merge-check warning
-- [ ] Jira Automation trigger: comment on the issue when a `conflict` alert fires
+- [ ] Jira Automation trigger: comment on the issue when a `conflict` alert fires (note: agents run by Automation won't invoke `CREATE`/`UPDATE`/`DELETE`/`TRIGGER` actions, so this must call a `GET` action or a plain function)
 - [ ] Onboarding view: "Top 10 decisions every new joiner should know" for a project
 
 ---
 
-## 6. Manifest sketch (VERIFY EVERY KEY AGAINST CURRENT DOCS)
+## 6. Manifest sketch (verified against Forge docs via the Forge MCP Server on 6 Dec 2026)
+
+Still run `forge lint` after every manifest change, and re-check anything marked Preview before relying on it. Corrections compared with the first sketch: the macro key is `macro`, not `confluence:macro`; `jira:issuePanel` needs an `icon`; the comment event is `avi:jira:commented:issue`; the TWG scopes are granular (`read:graph:issue:jira` etc.); Confluence v2 page APIs use granular scopes; admin settings move to `jira:adminPage`; the badge uses `jira:issueContext`; `app.rovo` is added; the ledger uses custom entities, not Forge SQL.
 
 ```yaml
+app:
+  id: ari:cloud:ecosystem::app/<from forge create>
+  runtime:
+    name: nodejs24.x                 # the version the platform recommends
+  compatibility:                     # Jira + Confluence in one install. Only these two products can be combined
+    jira:
+      required: true
+    confluence:
+      required: false
+  rovo:                              # required for apps with rovo:mcp from 5 Jan 2027; add it now
+    tag: prec                        # max 8 chars
+    description: Team decision memory. Catches work that conflicts with past decisions and incidents.   # max 100 chars
+    keywords: [decisions, adr, postmortem]   # max 50 chars combined
+
 modules:
-  jira:issuePanel:        [{ key: precedent-panel, resource: panel-ui, title: Precedent, ... }]
-  jira:globalPage:        [{ key: precedent-hq, resource: hq-ui, title: Precedent HQ }]
-  confluence:macro:       [{ key: decision-timeline, resource: timeline-ui, title: Decision Timeline }]
-  trigger:                # issue created/updated, comment created, confluence page created/updated
-  scheduledTrigger:       # nightly rescan + index compaction
-  action:                 # search-decisions, check-precedent, record-decision, explain-why, who-knows
-  rovo:agent:             [{ key: precedent-agent, name: Precedent, prompt: resource:agent-prompt;..., actions: [...] }]
-  rovo:mcp:               [{ key: precedent-mcp, name: Precedent MCP, tools: [search-decisions, check-precedent, record-decision, explain-why, who-knows] }]
-  function:               # handlers
+  jira:issuePanel:
+    - key: precedent-panel
+      resource: panel-ui
+      resolver: { function: resolver }
+      title: Precedent
+      icon: resource:panel-ui;icon.svg   # REQUIRED for issuePanel (lint fails without it)
+  jira:issueContext:                     # optional "⚠ 1 precedent" badge. jira:issueGlance is deprecated
+    - key: precedent-context
+      resource: panel-ui
+      resolver: { function: resolver }
+      title: Precedent
+      label: Precedent
+      status: { type: badge, value: { label: '0' } }   # badge label is a number as a string
+      dynamicProperties: { function: context-badge }       # returns the live alert count when collapsed
+  jira:globalPage:                       # max ONE per app. No top-level route; each sub-page has its own route + title
+    - key: precedent-hq
+      resource: hq-ui
+      resolver: { function: resolver }
+      title: Precedent HQ
+  jira:adminPage:                        # thresholds, sources on/off, rescan
+    - key: precedent-settings
+      resource: hq-ui
+      resolver: { function: resolver }
+      title: Precedent settings
+  macro:                                 # NOT confluence:macro
+    - key: decision-timeline
+      resource: timeline-ui
+      resolver: { function: resolver }
+      title: Decision Timeline
+  trigger:
+    - key: jira-events
+      function: on-jira-event
+      events: [avi:jira:created:issue, avi:jira:updated:issue, avi:jira:commented:issue]
+      filter: { ignoreSelf: true }       # skip events caused by our own writes
+    - key: confluence-events
+      function: on-confluence-event
+      events: [avi:confluence:created:page, avi:confluence:updated:page]
+      filter: { ignoreSelf: true }       # don't re-ingest our own auto-created ADR pages
+      # Delivery can take up to 3 minutes; the demo script must allow for that.
+  scheduledTrigger:
+    - key: nightly-rescan
+      function: rescan
+      interval: day        # only fiveMinute | hour | day | week. You can't pick a time of day; it's anchored to the deploy
+  action:                  # GA. inputs: string | integer | number | boolean only. actionVerb is required
+    - key: search-decisions      # GET
+    - key: check-precedent       # GET; inputs issueKey?, text? (both optional strings)
+    - key: record-decision       # CREATE
+    - key: explain-why           # GET
+    - key: who-knows             # GET; ledger first, TWG enrichment optional
+  rovo:agent:              # GA. name max 30 chars
+    - key: precedent-agent
+      name: Precedent
+      prompt: resource:agent-prompt;prompt.txt    # format: resource:<resource-key>;<path inside it>
+      conversationStarters: [Why did we choose…, Has this been tried before?, Record a decision]
+      actions: [search-decisions, check-precedent, record-decision, explain-why, who-knows]
+  rovo:mcp:                # PREVIEW. Max one per app; name max 30 chars; tools = action keys (max 50)
+    - key: precedent-mcp
+      name: Precedent MCP
+      tools: [search-decisions, check-precedent, record-decision, explain-why, who-knows]
+      # External clients (Claude Code, Cursor) are also PREVIEW: https://mcp.atlassian.com/forge/<app UUID>,
+      # OAuth 2.1 consent. A site/org admin must enable it per installation in
+      # Atlassian Administration > Apps > Sites > <site> > Connected apps > the app > turn on the tools.
+  function:
+    - { key: resolver, handler: index.resolver }
+    - { key: on-jira-event, handler: index.onJiraEvent }
+    - { key: on-confluence-event, handler: index.onConfluenceEvent }
+    - { key: rescan, handler: index.rescan }
+    - { key: context-badge, handler: index.contextBadge }
+    # + one function per action
+  storage:                 # custom entities (GA) for the ledger, via @forge/kvs. NOT Forge SQL (Preview)
+    entities:              # max 20 entities, 50 attributes and 7 custom indexes each, 240 KiB per object
+      - name: precedent    # entity names: [a-z0-9:-_.], 3–60 chars. Attribute names: max 30 chars
+        attributes:
+          kind: { type: string }
+          status: { type: string }
+          sourceType: { type: string }
+          contentHash: { type: string }
+          decidedAt: { type: string }
+          updatedAt: { type: string }
+          doc: { type: any }           # the full Precedent object
+        indexes:
+          - contentHash                # idempotent ingestion lookup
+          - { name: by-kind-status, partition: [kind, status], range: [decidedAt] }
+      - name: alert
+        attributes:
+          issueKey: { type: string }
+          state: { type: string }
+          createdAt: { type: string }
+          doc: { type: any }
+        indexes:
+          - { name: by-issue, partition: [issueKey], range: [createdAt] }
+      # Entity/attribute changes can't be backported (`forge deploy --major-version` ignores `storage`).
+      # Deploying index changes takes at least 5 minutes and blocks installs until indexing finishes.
+      # The BM25 inverted index lives in plain KVS keys, sharded by term prefix.
+
+resources:                 # keys max 23 chars. Custom UI paths are build DIRECTORIES, not files
+  - { key: panel-ui, path: static/panel/build }
+  - { key: hq-ui, path: static/hq/build }
+  - { key: timeline-ui, path: static/timeline/build }
+  - { key: agent-prompt, path: resources/agent }
+
 permissions:
-  scopes: [read:jira-work, write:jira-work, read:confluence-content.all, write:confluence-content, storage:app, read:graph:jira, read:graph:confluence, ...]
+  scopes:
+    # Jira
+    - read:jira-work                       # issues, comments, JQL, issue events
+    - write:jira-work                      # issue properties, comments
+    - read:jira-user                       # decider names and avatars
+    # Confluence (v2 page APIs publish granular scopes only)
+    - read:confluence-content.summary      # required for page events
+    - read:page:confluence
+    - write:page:confluence                # auto-generated ADR pages
+    - read:comment:confluence
+    - read:space:confluence
+    - search:confluence                    # CQL for rescan
+    # Not needed: write:confluence-content (only for trashed/deleted events) and read:confluence-content.all
+    # Forge storage
+    - storage:app
+    # Teamwork Graph (Preview), enrichment only
+    - read:graph:issue:jira
+    - read:graph:page:confluence
+    - read:graph:user:atlassian
+  # No `external` egress: the app must stay Runs on Atlassian. `forge eligibility` checks it
+  # (disqualifiers: remote back ends, Connect modules).
 ```
+
+**Teamwork Graph (Preview):** raw `cypherQuery` is **unavailable to new apps**. Use curated queries, or register persisted Cypher queries ahead of time (TWG query builder, or the registration endpoint; you must be an app contributor). Keep the returned `queryKey`s in app config and call `customQuery(queryKey, queryParams)` on the TWG GraphQL endpoint. Registered queries are immutable, so a changed query gets a new key. Results are permission-filtered for the calling user. That's why TWG calls need `asUser()` and can't run from triggers or scheduled jobs.
+
+**Status of what we use:** GA: `jira:issuePanel`, `jira:issueContext`, `jira:globalPage`, `jira:adminPage`, `macro`, `trigger`, `scheduledTrigger`, `action`, `rovo:agent`, `function`, custom entities. **Preview:** `rovo:mcp` (and its external-client exposure), the Teamwork Graph API.
 
 ---
 
@@ -227,7 +359,7 @@ Show a live action in the first 15 seconds. Script it. Cut dead air.
 - [ ] Installation link for judges (Forge "share app") + test-site instructions + the seed script, so judges can reproduce
 - [ ] Public YouTube video under 5 min
 - [ ] Devpost: category = Software Teams; bonuses = Agents, MCP, Teamwork Graph, Marketplace; explanation of how each bonus is met (module names + screenshots)
-- [ ] Marketplace: vendor account, listing (icon, screenshots, privacy policy, support contact), **submit by Dec 18** and grab the review-ticket link
+- [ ] Marketplace: **paid listing with a free trial.** Apps that run in both Jira and Confluence can only be listed as paid; free listings aren't supported for multi-product apps. Set up the vendor account (including payment/billing details for paid apps), the listing (icon, screenshots, privacy policy, support contact) and pricing, with the standard Marketplace free trial so judges and early users pay nothing. Check the current paid-app requirements in the Marketplace partner docs before submitting (licensing: consider `filter: { appIsLicensed: true }` on triggers). **Submit by Dec 18** and grab the review-ticket link.
 - [ ] README: problem, architecture diagram, design choices, eval numbers, setup, MCP connection guide, limitations, license
 - [ ] Final run from a clean install on a second dev site
 
