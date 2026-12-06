@@ -89,10 +89,16 @@ type Precedent = {
   tags: string[];             // normalised keywords + components/labels
   scope: { projectKeys: string[]; components: string[]; spaceKeys: string[] };
   source: { type: 'confluence'|'jira-comment'|'jira-issue'|'manual';
-            url: string; id: string; excerpt: string; contentHash: string };
+            url: string;
+            id: string;               // `<sourceKey>#<fragment>`, the idempotency key (sourceKey = confluence:<pageId> | jira:<issueKey>)
+            title: string;            // page/issue title, for evidence cards
+            excerpt: string; contentHash: string };
   decidedBy: string[];        // accountIds
+  deciderNames: string[];     // display names from the content (deciders aren't always linked accounts)
   decidedAt: string;          // ISO
   supersedes?: string;        // Precedent.id
+  supersedesRef?: { doc: string; quote?: string };  // from "Supersedes: ADR-011 (in part: '…')", resolved into `supersedes`
+  docRef?: string;            // the document this belongs to, e.g. "ADR-007", "INC-12"
   relatedIssueKeys: string[];
   confidence: number;         // extractor confidence 0–1
   createdAt: string; updatedAt: string;
@@ -265,11 +271,16 @@ modules:
           status: { type: string }
           sourceType: { type: string }
           contentHash: { type: string }
+          sourceKey: { type: string }  # confluence:<pageId> | jira:<issueKey>
+          docRef: { type: string }
+          supersedesDoc: { type: string }
           decidedAt: { type: string }
           updatedAt: { type: string }
           doc: { type: any }           # the full Precedent object
         indexes:
-          - contentHash                # idempotent ingestion lookup
+          - sourceKey                  # idempotent re-ingest of one page/issue (LedgerStore.listBySource)
+          - docRef                     # supersession resolution (listByDocRef)
+          - supersedesDoc              # older ADR ingested after the newer one (listBySupersedesDoc)
           - { name: by-kind-status, partition: [kind, status], range: [decidedAt] }
       - name: alert
         attributes:
