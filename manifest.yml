@@ -1,0 +1,115 @@
+# Tier 1 subset of the CLAUDE.md §6 manifest: only modules whose handlers exist.
+# Panel, badge, HQ, macro, actions, agent and MCP are added with their tiers.
+# Scopes are the full §6 list now, so later tiers don't force a re-consent on every install.
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000   # replaced by `forge register`
+  runtime:
+    name: nodejs24.x
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  # storage is a child of `app` (not `modules`). Entities/attributes can't be deleted once deployed.
+  storage:
+    entities:
+      - name: precedent
+        attributes:
+          kind: { type: string }
+          status: { type: string }
+          sourceType: { type: string }
+          contentHash: { type: string }
+          sourceKey: { type: string }
+          docRef: { type: string }
+          supersedesDoc: { type: string }
+          decidedAt: { type: string }
+          updatedAt: { type: string }
+          doc: { type: any }
+        indexes:
+          - name: by-source
+            partition: [sourceKey]
+            range: [updatedAt]
+          - name: by-doc
+            partition: [docRef]
+            range: [decidedAt]
+          - name: by-supersedes
+            partition: [supersedesDoc]
+            range: [decidedAt]
+          - name: by-kind-status
+            partition: [kind, status]
+            range: [decidedAt]
+      - name: alert
+        attributes:
+          issueKey: { type: string }
+          state: { type: string }
+          createdAt: { type: string }
+          doc: { type: any }
+        indexes:
+          - name: by-issue
+            partition: [issueKey]
+            range: [createdAt]
+
+modules:
+  jira:adminPage:
+    - key: precedent-settings
+      resource: hq-ui
+      resolver:
+        function: resolver
+      title: Precedent settings
+  trigger:
+    - key: jira-events
+      function: on-jira-event
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+        - avi:jira:commented:issue
+      filter:
+        ignoreSelf: true
+    - key: confluence-events
+      function: on-confluence-event
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+      filter:
+        ignoreSelf: true   # docs: Jira-only today, so the handler also checks event.selfGenerated
+  scheduledTrigger:
+    - key: nightly-rescan
+      function: rescan
+      interval: day
+  consumer:
+    - key: rescan-consumer
+      queue: rescan-queue
+      function: rescan-consumer
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: on-jira-event
+      handler: index.onJiraEvent
+    - key: on-confluence-event
+      handler: index.onConfluenceEvent
+    - key: rescan
+      handler: index.rescan
+      timeoutSeconds: 900
+    - key: rescan-consumer
+      handler: index.rescanConsumer
+      timeoutSeconds: 900
+
+resources:
+  - key: hq-ui
+    path: static/hq/build
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:confluence-content.summary
+    - read:page:confluence
+    - write:page:confluence
+    - read:comment:confluence
+    - read:space:confluence
+    - search:confluence
+    - storage:app
+    - read:graph:issue:jira
+    - read:graph:page:confluence
+    - read:graph:user:atlassian
