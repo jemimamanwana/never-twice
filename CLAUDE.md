@@ -261,14 +261,14 @@ modules:
     - key: confluence-events
       function: on-confluence-event
       events: [avi:confluence:created:page, avi:confluence:updated:page]
-      filter: { ignoreSelf: true }       # docs: ignoreSelf is Jira-only today, so the handler ALSO drops events with selfGenerated: true
+      # NO ignoreSelf here: `forge lint` rejects it on non-Jira events. The handler drops events with selfGenerated: true
       # Delivery can take up to 3 minutes; the demo script must allow for that.
   scheduledTrigger:
     - key: nightly-rescan
       function: rescan
       interval: day        # only fiveMinute | hour | day | week. You can't pick a time of day; it's anchored to the deploy
   consumer:                # the Rescan button pushes onto this queue: resolvers stop at 25 s, consumers can run 900 s
-    - key: rescan-consumer
+    - key: rescan-queue-consumer   # module and function keys share one namespace
       queue: rescan-queue
       function: rescan-consumer
   action:                  # GA. inputs: string | integer | number | boolean only. actionVerb is required

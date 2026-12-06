@@ -2,7 +2,7 @@
 # Panel, badge, HQ, macro, actions, agent and MCP are added with their tiers.
 # Scopes are the full §6 list now, so later tiers don't force a re-consent on every install.
 app:
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000   # replaced by `forge register`
+  id: ari:cloud:ecosystem::app/49ec543c-db12-4350-9342-3e4c98f3365a
   runtime:
     name: nodejs24.x
   compatibility:
@@ -10,44 +10,68 @@ app:
       required: true
     confluence:
       required: false
-  # storage is a child of `app` (not `modules`). Entities/attributes can't be deleted once deployed.
   storage:
     entities:
       - name: precedent
         attributes:
-          kind: { type: string }
-          status: { type: string }
-          sourceType: { type: string }
-          contentHash: { type: string }
-          sourceKey: { type: string }
-          docRef: { type: string }
-          supersedesDoc: { type: string }
-          decidedAt: { type: string }
-          updatedAt: { type: string }
-          doc: { type: any }
+          kind:
+            type: string
+          status:
+            type: string
+          sourceType:
+            type: string
+          contentHash:
+            type: string
+          sourceKey:
+            type: string
+          docRef:
+            type: string
+          supersedesDoc:
+            type: string
+          decidedAt:
+            type: string
+          updatedAt:
+            type: string
+          doc:
+            type: any
         indexes:
           - name: by-source
-            partition: [sourceKey]
-            range: [updatedAt]
+            partition:
+              - sourceKey
+            range:
+              - updatedAt
           - name: by-doc
-            partition: [docRef]
-            range: [decidedAt]
+            partition:
+              - docRef
+            range:
+              - decidedAt
           - name: by-supersedes
-            partition: [supersedesDoc]
-            range: [decidedAt]
+            partition:
+              - supersedesDoc
+            range:
+              - decidedAt
           - name: by-kind-status
-            partition: [kind, status]
-            range: [decidedAt]
+            partition:
+              - kind
+              - status
+            range:
+              - decidedAt
       - name: alert
         attributes:
-          issueKey: { type: string }
-          state: { type: string }
-          createdAt: { type: string }
-          doc: { type: any }
+          issueKey:
+            type: string
+          state:
+            type: string
+          createdAt:
+            type: string
+          doc:
+            type: any
         indexes:
           - name: by-issue
-            partition: [issueKey]
-            range: [createdAt]
+            partition:
+              - issueKey
+            range:
+              - createdAt
 
 modules:
   jira:adminPage:
@@ -70,14 +94,13 @@ modules:
       events:
         - avi:confluence:created:page
         - avi:confluence:updated:page
-      filter:
-        ignoreSelf: true   # docs: Jira-only today, so the handler also checks event.selfGenerated
+      # No ignoreSelf: lint rejects it on non-Jira events. onConfluenceEvent drops event.selfGenerated instead.
   scheduledTrigger:
     - key: nightly-rescan
       function: rescan
       interval: day
   consumer:
-    - key: rescan-consumer
+    - key: rescan-queue-consumer   # module keys are shared with function keys, so it can't be rescan-consumer
       queue: rescan-queue
       function: rescan-consumer
   function:
