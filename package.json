@@ -8,7 +8,9 @@
     "seed": "tsx scripts/seed/index.ts",
     "seed:dry": "tsx scripts/seed/index.ts --dry-run",
     "type-check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.scripts.json",
-    "test": "jest"
+    "test": "jest",
+    "build:ui": "npm --prefix static/hq run build",
+    "predeploy": "npm run build:ui"
   },
   "devDependencies": {
     "@types/jest": "^29.5.14",
@@ -17,5 +19,11 @@
     "ts-jest": "^29.4.15",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/events": "^3.0.11",
+    "@forge/kvs": "^2.1.3",
+    "@forge/resolver": "^2.0.2"
   }
 }

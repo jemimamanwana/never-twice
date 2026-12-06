@@ -176,7 +176,7 @@ Thresholds are configurable on the admin page. Ship sensible defaults, tuned on 
 
 ## 6. Manifest sketch (verified against Forge docs via the Forge MCP Server on 6 Dec 2026)
 
-Still run `forge lint` after every manifest change, and re-check anything marked Preview before relying on it. Corrections compared with the first sketch: the macro key is `macro`, not `confluence:macro`; `jira:issuePanel` needs an `icon`; the comment event is `avi:jira:commented:issue`; the TWG scopes are granular (`read:graph:issue:jira` etc.); Confluence v2 page APIs use granular scopes; admin settings move to `jira:adminPage`; the badge uses `jira:issueContext`; `app.rovo` is added; the ledger uses custom entities, not Forge SQL.
+Still run `forge lint` after every manifest change, and re-check anything marked Preview before relying on it. Corrections compared with the first sketch: the macro key is `macro`, not `confluence:macro`; `jira:issuePanel` needs an `icon`; the comment event is `avi:jira:commented:issue`; the TWG scopes are granular (`read:graph:issue:jira` etc.); Confluence v2 page APIs use granular scopes; admin settings move to `jira:adminPage`; the badge uses `jira:issueContext`; `app.rovo` is added; the ledger uses custom entities, not Forge SQL. Found while wiring Tier 1: `storage` is a child of `app`, not `modules`; string attributes can't be empty; `ignoreSelf` is Jira-only today, so handlers also drop events with `selfGenerated: true`; the Rescan button runs on an async-events consumer (900 s) because resolvers stop at 25 s.
 
 ```yaml
 app:
@@ -192,6 +192,36 @@ app:
     tag: prec                        # max 8 chars
     description: Team decision memory. Catches work that conflicts with past decisions and incidents.   # max 100 chars
     keywords: [decisions, adr, postmortem]   # max 50 chars combined
+  storage:                 # a child of `app`, NOT of `modules`. Custom entities (GA) via @forge/kvs. NOT Forge SQL (Preview)
+    entities:              # max 20 entities, 50 attributes and 7 custom indexes each, 240 KiB per object
+      - name: precedent    # entity names: [a-z0-9:-_.], 3–60 chars. Attribute names: max 30 chars
+        attributes:        # string values must be non-empty: omit optional attributes instead of writing ''
+          kind: { type: string }
+          status: { type: string }
+          sourceType: { type: string }
+          contentHash: { type: string }
+          sourceKey: { type: string }  # confluence:<pageId> | jira:<issueKey>
+          docRef: { type: string }
+          supersedesDoc: { type: string }
+          decidedAt: { type: string }
+          updatedAt: { type: string }
+          doc: { type: any }           # the full Precedent object (type any can't be filtered on)
+        indexes:           # named indexes with an explicit partition, for exact-match lookups. The key index `by-key` is built in
+          - { name: by-source, partition: [sourceKey], range: [updatedAt] }       # LedgerStore.listBySource
+          - { name: by-doc, partition: [docRef], range: [decidedAt] }             # listByDocRef
+          - { name: by-supersedes, partition: [supersedesDoc], range: [decidedAt] } # listBySupersedesDoc
+          - { name: by-kind-status, partition: [kind, status], range: [decidedAt] }
+      - name: alert
+        attributes:
+          issueKey: { type: string }
+          state: { type: string }
+          createdAt: { type: string }
+          doc: { type: any }
+        indexes:
+          - { name: by-issue, partition: [issueKey], range: [createdAt] }
+      # Entities/attributes can't be deleted once deployed, and `forge deploy --major-version` ignores `storage`.
+      # Deploying index changes takes at least 5 minutes and blocks installs until indexing finishes.
+      # The BM25 inverted index lives in plain KVS keys, sharded by term prefix.
 
 modules:
   jira:issuePanel:
@@ -231,12 +261,16 @@ modules:
     - key: confluence-events
       function: on-confluence-event
       events: [avi:confluence:created:page, avi:confluence:updated:page]
-      filter: { ignoreSelf: true }       # don't re-ingest our own auto-created ADR pages
+      filter: { ignoreSelf: true }       # docs: ignoreSelf is Jira-only today, so the handler ALSO drops events with selfGenerated: true
       # Delivery can take up to 3 minutes; the demo script must allow for that.
   scheduledTrigger:
     - key: nightly-rescan
       function: rescan
       interval: day        # only fiveMinute | hour | day | week. You can't pick a time of day; it's anchored to the deploy
+  consumer:                # the Rescan button pushes onto this queue: resolvers stop at 25 s, consumers can run 900 s
+    - key: rescan-consumer
+      queue: rescan-queue
+      function: rescan-consumer
   action:                  # GA. inputs: string | integer | number | boolean only. actionVerb is required
     - key: search-decisions      # GET
     - key: check-precedent       # GET; inputs issueKey?, text? (both optional strings)
@@ -257,42 +291,13 @@ modules:
       # OAuth 2.1 consent. A site/org admin must enable it per installation in
       # Atlassian Administration > Apps > Sites > <site> > Connected apps > the app > turn on the tools.
   function:
-    - { key: resolver, handler: index.resolver }
+    - { key: resolver, handler: index.handler }
     - { key: on-jira-event, handler: index.onJiraEvent }
     - { key: on-confluence-event, handler: index.onConfluenceEvent }
-    - { key: rescan, handler: index.rescan }
+    - { key: rescan, handler: index.rescan, timeoutSeconds: 900 }
+    - { key: rescan-consumer, handler: index.rescanConsumer, timeoutSeconds: 900 }
     - { key: context-badge, handler: index.contextBadge }
     # + one function per action
-  storage:                 # custom entities (GA) for the ledger, via @forge/kvs. NOT Forge SQL (Preview)
-    entities:              # max 20 entities, 50 attributes and 7 custom indexes each, 240 KiB per object
-      - name: precedent    # entity names: [a-z0-9:-_.], 3–60 chars. Attribute names: max 30 chars
-        attributes:
-          kind: { type: string }
-          status: { type: string }
-          sourceType: { type: string }
-          contentHash: { type: string }
-          sourceKey: { type: string }  # confluence:<pageId> | jira:<issueKey>
-          docRef: { type: string }
-          supersedesDoc: { type: string }
-          decidedAt: { type: string }
-          updatedAt: { type: string }
-          doc: { type: any }           # the full Precedent object
-        indexes:
-          - sourceKey                  # idempotent re-ingest of one page/issue (LedgerStore.listBySource)
-          - docRef                     # supersession resolution (listByDocRef)
-          - supersedesDoc              # older ADR ingested after the newer one (listBySupersedesDoc)
-          - { name: by-kind-status, partition: [kind, status], range: [decidedAt] }
-      - name: alert
-        attributes:
-          issueKey: { type: string }
-          state: { type: string }
-          createdAt: { type: string }
-          doc: { type: any }
-        indexes:
-          - { name: by-issue, partition: [issueKey], range: [createdAt] }
-      # Entity/attribute changes can't be backported (`forge deploy --major-version` ignores `storage`).
-      # Deploying index changes takes at least 5 minutes and blocks installs until indexing finishes.
-      # The BM25 inverted index lives in plain KVS keys, sharded by term prefix.
 
 resources:                 # keys max 23 chars. Custom UI paths are build DIRECTORIES, not files
   - { key: panel-ui, path: static/panel/build }
