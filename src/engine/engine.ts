@@ -105,6 +105,9 @@ function coverage(clause: string, terms: Set<string>, idx: Bm25Index) {
   return total ? ts.filter((t) => terms.has(t)).reduce((a, t) => a + idx.idf(t), 0) / total : 0;
 }
 
+/** Alerts are per document: one ADR, incident, page or issue, however many statements it holds. */
+export const groupOf = (p: Precedent) => p.docRef ?? sourceKeyOf(p);
+
 const label = (p: Precedent) => p.docRef ?? p.source.title;
 
 function decidedReason(p: Precedent) {
@@ -175,7 +178,7 @@ export async function checkWorkItem(item: WorkItem, deps: EngineDeps, s: EngineS
     if (!p) return; // index ahead of or behind the ledger: skip, the next rebuild fixes it
     const m = evaluate(p, hit, idx, a, item, s, now);
     if (!m) return;
-    const group = p.docRef ?? sourceKeyOf(p);
+    const group = groupOf(p);
     const cur = best.get(group);
     if (!cur || TYPE_RANK[m.type] > TYPE_RANK[cur.type] || (TYPE_RANK[m.type] === TYPE_RANK[cur.type] && m.score > cur.score)) best.set(group, m);
   });

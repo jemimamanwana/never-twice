@@ -1,5 +1,5 @@
 # Tier 1 subset of the CLAUDE.md §6 manifest: only modules whose handlers exist.
-# Panel, badge, HQ, macro, actions, agent and MCP are added with their tiers.
+# HQ, macro, actions, agent and MCP are added with their tiers.
 # Scopes are the full §6 list now, so later tiers don't force a re-consent on every install.
 app:
   id: ari:cloud:ecosystem::app/49ec543c-db12-4350-9342-3e4c98f3365a
@@ -74,6 +74,26 @@ app:
               - createdAt
 
 modules:
+  jira:issuePanel:
+    - key: precedent-panel
+      resource: panel-ui
+      resolver:
+        function: resolver
+      title: Precedent
+      icon: resource:panel-ui;icon.svg
+  jira:issueContext:
+    - key: precedent-context
+      resource: panel-ui
+      resolver:
+        function: resolver
+      title: Precedent
+      label: Precedent
+      status:
+        type: badge
+        value:
+          label: '0'
+      dynamicProperties:
+        function: context-badge
   jira:adminPage:
     - key: precedent-settings
       resource: hq-ui
@@ -116,8 +136,12 @@ modules:
     - key: rescan-consumer
       handler: index.rescanConsumer
       timeoutSeconds: 900
+    - key: context-badge
+      handler: index.contextBadge
 
 resources:
+  - key: panel-ui
+    path: static/panel/build
   - key: hq-ui
     path: static/hq/build
 

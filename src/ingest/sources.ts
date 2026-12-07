@@ -7,7 +7,7 @@ import { confluencePageFromApi, jiraCommentFromApi, jiraIssueFromApi } from './a
 import { extractConfluencePage } from './confluence';
 import { extractJiraIssue } from './jira';
 
-export const JIRA_FIELDS = 'summary,description,project,components,labels,status,created,resolutiondate,assignee,comment';
+export const JIRA_FIELDS = 'summary,description,project,components,labels,status,created,resolutiondate,assignee,comment,issuelinks';
 
 export interface AtlassianClient {
   siteUrl(): Promise<string>;

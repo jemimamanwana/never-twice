@@ -2,7 +2,8 @@
 //   Confluence: GET /wiki/api/v2/pages/{id}?body-format=atlas_doc_format
 //   Jira:       GET /rest/api/3/issue/{key}?fields=summary,description,project,components,labels,status,created,resolutiondate,assignee
 //               GET /rest/api/3/issue/{key}/comment
-import type { AdfNode } from './adf';
+import type { WorkItem } from '../engine/engine';
+import { plainText, type AdfNode } from './adf';
 import type { ConfluencePageInput } from './confluence';
 import type { JiraCommentInput, JiraIssueInput, JiraUser } from './jira';
 
@@ -46,5 +47,20 @@ export function jiraCommentFromApi(json: any): JiraCommentInput {
     author: user(json.author) ?? { accountId: 'unknown', displayName: 'Unknown' },
     body: parseAdf(json.body),
     created: json.created,
+  };
+}
+
+/** What the engine checks: the issue as written (description included, unlike extraction). */
+export function workItemFromApi(json: any): WorkItem {
+  const f = json.fields ?? {};
+  const linked = (f.issuelinks ?? []).map((l: any) => l.inwardIssue?.key ?? l.outwardIssue?.key).filter(Boolean);
+  return {
+    key: json.key,
+    projectKey: f.project?.key ?? String(json.key).split('-')[0],
+    summary: f.summary ?? '',
+    description: typeof f.description === 'string' ? f.description : plainText(f.description),
+    labels: f.labels ?? [],
+    components: (f.components ?? []).map((c: any) => c.name),
+    linkedIssueKeys: linked,
   };
 }

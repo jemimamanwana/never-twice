@@ -17,6 +17,60 @@ type Stats = {
   status: RescanStatus | null;
 };
 
+type Settings = { alertThreshold: number; minTextScore: number; minMatchedTerms: number; repeatIncidentText: number; maxAlerts: number };
+const FIELDS: { key: keyof Settings; label: string; help: string; step: number; min: number; max: number }[] = [
+  { key: 'alertThreshold', label: 'Alert threshold', help: 'Minimum overall score (0–1). Higher means fewer, surer alerts.', step: 0.05, min: 0, max: 1 },
+  { key: 'minTextScore', label: 'Minimum text match', help: 'Share of a decision’s key words that must appear in the work item (0–1).', step: 0.05, min: 0, max: 1 },
+  { key: 'minMatchedTerms', label: 'Minimum shared words', help: 'Distinct words in common for a plain match. A clear conflict can rest on one decisive word.', step: 1, min: 1, max: 10 },
+  { key: 'repeatIncidentText', label: 'Repeat-incident similarity', help: 'How close a work item must be to an incident lesson to flag a repeat (0–1).', step: 0.05, min: 0, max: 1 },
+  { key: 'maxAlerts', label: 'Alerts per issue', help: 'At most this many documents are shown on one work item.', step: 1, min: 1, max: 20 },
+];
+
+function SettingsForm() {
+  const [s, setS] = useState<Settings | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    invoke<Settings>('getSettings').then((v) => setS(v as Settings)).catch(() => setMsg({ ok: false, text: 'Couldn’t load settings.' }));
+  }, []);
+  if (!s) return msg ? <p style={{ color: token('color.text.danger', '#AE2E24') }}>{msg.text}</p> : <p>Loading…</p>;
+  const save = async () => {
+    setSaving(true);
+    setMsg(null);
+    try {
+      setS((await invoke<Settings>('saveSettings', s)) as Settings);
+      setMsg({ ok: true, text: 'Saved. New checks use these values.' });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message.replace(/^.*Error: /, '') : 'Couldn’t save.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
+        {FIELDS.map((f) => (
+          <label key={f.key} style={{ display: 'grid', gap: 4, fontSize: 12, color: token('color.text.subtle', '#44546F') }}>
+            <strong style={{ color: token('color.text', '#172B4D'), fontSize: 14 }}>{f.label}</strong>
+            <input
+              type="number" step={f.step} min={f.min} max={f.max} value={s[f.key]}
+              onChange={(e) => setS({ ...s, [f.key]: Number(e.target.value) })}
+              style={{ font: 'inherit', fontSize: 14, padding: '6px 8px', width: 120, borderRadius: 3, border: `2px solid ${token('color.border.input', '#8590A2')}`, background: token('color.background.input', '#FFFFFF'), color: token('color.text', '#172B4D') }}
+            />
+            {f.help}
+          </label>
+        ))}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>
+        <button onClick={save} disabled={saving} style={{ background: token('color.background.brand.bold', '#0C66E4'), color: token('color.text.inverse', '#FFFFFF'), border: 'none', borderRadius: 4, padding: '8px 16px', fontWeight: 600, cursor: 'pointer' }}>
+          {saving ? 'Saving…' : 'Save thresholds'}
+        </button>
+        {msg ? <span role="status" style={{ color: msg.ok ? token('color.text.success', '#216E4E') : token('color.text.danger', '#AE2E24') }}>{msg.text}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '');
 const busy = (s?: RescanStatus | null) => s?.state === 'queued' || s?.state === 'running';
 
@@ -108,6 +162,13 @@ export function App() {
               <Breakdown title="Source" counts={stats.bySourceType} />
               <Breakdown title="Space / project" counts={stats.bySource} />
             </div>
+          </section>
+          <section style={card}>
+            <h3 style={{ marginTop: 0 }}>Alert thresholds</h3>
+            <p style={{ color: token('color.text.subtle', '#44546F'), marginTop: 0 }}>
+              The defaults are tuned on the Kopano Pay eval: 10 of 10 known conflicts caught, no false alerts on 10 unrelated issues.
+            </p>
+            <SettingsForm />
           </section>
           <section style={card}>
             <h3 style={{ marginTop: 0 }}>Rescan</h3>

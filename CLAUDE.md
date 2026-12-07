@@ -139,11 +139,11 @@ Thresholds are configurable on the admin page. Ship sensible defaults, tuned on 
 ## 5. Features by tier
 
 ### TIER 1: Core MVP (must be done by **Dec 13**)
-- [ ] Forge app scaffold (Jira + Confluence, cross-product), TypeScript, Custom UI with React + Vite
-- [ ] **Seed script** (see §7). Run it first, so everything is built against realistic data.
-- [ ] Ingestion: Confluence pages (decision nodes, ADR template, postmortem template) and Jira comments and issues. Triggers on create/update plus a manual "Rescan" button. Read the decision date from the content (`Date:` field, decision text), never from page `createdAt`, because seeded and migrated pages can't be backdated.
-- [ ] Decision Ledger storage (Forge custom entities, `@forge/kvs`) + BM25 index
-- [ ] Precedent Engine + tests + eval
+- [x] Forge app scaffold (Jira + Confluence, cross-product), TypeScript, Custom UI with React + Vite
+- [x] **Seed script** (see §7). Run it first, so everything is built against realistic data.
+- [x] Ingestion: Confluence pages (decision nodes, ADR template, postmortem template) and Jira comments and issues. Triggers on create/update plus a manual "Rescan" button. Read the decision date from the content (`Date:` field, decision text), never from page `createdAt`, because seeded and migrated pages can't be backdated.
+- [x] Decision Ledger storage (Forge custom entities, `@forge/kvs`) + BM25 index
+- [x] Precedent Engine + tests + eval
 - [ ] **Jira issue panel** ("Precedent"): shows alerts with evidence cards (title, statement, decider avatar, date, source link, reasons). Actions: *Acknowledge*, *Override with new decision* (writes a new Precedent that supersedes the old one), *Dismiss (not relevant)*.
 - [ ] Optional badge: "⚠ 1 precedent" via `jira:issueContext` with a `status` badge (`jira:issueGlance` is deprecated)
 
@@ -230,6 +230,7 @@ modules:
       resolver: { function: resolver }
       title: Precedent
       icon: resource:panel-ui;icon.svg   # REQUIRED for issuePanel (lint fails without it)
+      # Not shown by default: users add it with the app's button under the issue summary, and only users who can edit the issue see it
   jira:issueContext:                     # optional "⚠ 1 precedent" badge. jira:issueGlance is deprecated
     - key: precedent-context
       resource: panel-ui
@@ -237,7 +238,7 @@ modules:
       title: Precedent
       label: Precedent
       status: { type: badge, value: { label: '0' } }   # badge label is a number as a string
-      dynamicProperties: { function: context-badge }       # returns the live alert count when collapsed
+      dynamicProperties: { function: context-badge }       # per the docs, Jira first calls it when the context panel is first expanded, then on each collapse
   jira:globalPage:                       # max ONE per app. No top-level route; each sub-page has its own route + title
     - key: precedent-hq
       resource: hq-ui
@@ -296,7 +297,7 @@ modules:
     - { key: on-confluence-event, handler: index.onConfluenceEvent }
     - { key: rescan, handler: index.rescan, timeoutSeconds: 900 }
     - { key: rescan-consumer, handler: index.rescanConsumer, timeoutSeconds: 900 }
-    - { key: context-badge, handler: index.contextBadge }
+    - { key: context-badge, handler: index.contextBadge }   # returns { status: { type: badge, value: { label: '<open alerts>' } } }
     # + one function per action
 
 resources:                 # keys max 23 chars. Custom UI paths are build DIRECTORIES, not files
