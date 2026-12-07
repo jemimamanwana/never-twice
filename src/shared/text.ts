@@ -1,11 +1,12 @@
-// Tokenisation shared by extractors (tags) and, later, the BM25 engine.
+// Tokenisation shared by extractors (tags) and the BM25 engine.
 // Must stay deterministic: index and query have to tokenise identically.
 
 const STOP = new Set(
   ('a an and are as at be been but by can do does for from has have if in into is it its of on or our so ' +
     'such that the their then there these they this to was we were will with without any all also only ' +
     'each every per via us you your not no use used using must should would could may might going forward ' +
-    'decided agreed decision team now new one two after before when which who what than more most')
+    'decided agreed decision team now new one two after before when which who what than more most ' +
+    'during including even ever still yet until within through about over under again just very too how why where')
     .split(' '),
 );
 
@@ -19,14 +20,19 @@ export function stem(w: string): string {
   return w;
 }
 
-export function tokenize(text: string): string[] {
+/** Tokens plus the word they came from, so reasons can quote the issue's own wording ("timeouts", not the stem). */
+export function tokenizeSurface(text: string): { stem: string; word: string }[] {
   return text
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w))
-    .map(stem);
+    .map((word) => ({ stem: stem(word), word }));
+}
+
+export function tokenize(text: string): string[] {
+  return tokenizeSurface(text).map((t) => t.stem);
 }
 
 /** Document references like ADR-007 / INC-12, normalised to upper case. */
