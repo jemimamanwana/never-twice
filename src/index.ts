@@ -1,20 +1,25 @@
 // Forge entry points. Handlers named in manifest.yml as index.<export>.
+import api, { route } from '@forge/api';
 import { Queue, type AsyncEvent } from '@forge/events';
 import { kvs } from '@forge/kvs';
-import Resolver from '@forge/resolver';
+import Resolver, { type Request } from '@forge/resolver';
+import { alertId, overrideAlert, setState, type StoredAlert } from './alerts/service';
+import { alertStore, checkIssue, ledgerStore, loadSettings, rebuildIndex, saveSettings, withIndexing } from './forge/app';
 import { forgeClient } from './forge/client';
-import { KvsLedgerStore } from './forge/kvsStore';
 import { ingestConfluencePage, ingestJiraIssue, rescanAll } from './ingest/sources';
 import { sourceKeyOf } from './ledger/store';
+import type { Precedent } from './shared/types';
 
 const RESCAN_QUEUE = 'rescan-queue';
 const STATUS_KEY = 'rescan:status';
+const ADMIN_MODULE = 'precedent-settings';
 
 type RescanStatus = {
   state: 'queued' | 'running' | 'done' | 'failed';
   trigger: 'manual' | 'scheduled';
   queuedAt?: string; startedAt?: string; finishedAt?: string;
   totals?: Awaited<ReturnType<typeof rescanAll>>;
+  indexed?: number;
   error?: string;
 };
 
@@ -23,9 +28,9 @@ const setStatus = (s: RescanStatus) => kvs.set(STATUS_KEY, s);
 // ---------- triggers ----------
 
 /**
- * Self-generated events are dropped twice: `filter.ignoreSelf` in the manifest, and here,
- * because the docs say ignoreSelf only covers Jira events today. Without the check a future
- * write by the app (auto-generated ADR pages) could loop through ingestion.
+ * Self-generated events are dropped here as well as by `filter.ignoreSelf` in the manifest,
+ * because ignoreSelf only covers Jira events. Without the check a future write by the app
+ * (auto-generated ADR pages) could loop through ingestion.
  */
 const isSelf = (event: any) => event?.selfGenerated === true;
 
@@ -33,15 +38,19 @@ export async function onJiraEvent(event: any) {
   if (isSelf(event)) return;
   const key: string | undefined = event?.issue?.key;
   if (!key) return;
-  const r = await ingestJiraIssue(forgeClient(), new KvsLedgerStore(), key);
-  console.log(`jira ${event.eventType} ${key}`, JSON.stringify(r));
+  const client = forgeClient();
+  // Ingest first (a comment may record a decision), then check the issue against the ledger.
+  const r = await withIndexing((store) => ingestJiraIssue(client, store, key));
+  const alerts = await checkIssue(key, client);
+  const open = alerts?.filter((a) => a.state === 'open').map((a) => `${a.type}:${a.id.split('#')[1]}`) ?? [];
+  console.log(`jira ${event.eventType} ${key}`, JSON.stringify(r), `alerts=[${open.join(', ')}]`);
 }
 
 export async function onConfluenceEvent(event: any) {
   if (isSelf(event)) return;
   const content = event?.content;
   if (!content?.id || (content.type && content.type !== 'page')) return;
-  const r = await ingestConfluencePage(forgeClient(), new KvsLedgerStore(), String(content.id));
+  const r = await withIndexing((store) => ingestConfluencePage(forgeClient(), store, String(content.id)));
   console.log(`confluence ${event.eventType} ${content.id}`, JSON.stringify(r));
 }
 
@@ -51,11 +60,14 @@ async function runRescan(trigger: RescanStatus['trigger']) {
   const startedAt = new Date().toISOString();
   await setStatus({ state: 'running', trigger, startedAt });
   try {
-    const totals = await rescanAll(forgeClient(), new KvsLedgerStore(), {
+    const totals = await rescanAll(forgeClient(), ledgerStore(), {
       onProgress: (t) => setStatus({ state: 'running', trigger, startedAt, totals: t }),
     });
-    await setStatus({ state: 'done', trigger, startedAt, finishedAt: new Date().toISOString(), totals });
-    console.log('rescan done', JSON.stringify(totals));
+    // A full rebuild rather than incremental updates: cheaper for a whole-site pass, and it heals
+    // any postings lost to concurrent trigger updates.
+    const indexed = await rebuildIndex();
+    await setStatus({ state: 'done', trigger, startedAt, finishedAt: new Date().toISOString(), totals, indexed });
+    console.log('rescan done', JSON.stringify(totals), `indexed=${indexed}`);
   } catch (e) {
     await setStatus({ state: 'failed', trigger, startedAt, finishedAt: new Date().toISOString(), error: String(e) });
     throw e;
@@ -72,12 +84,117 @@ export async function rescan() {
   await runRescan('scheduled');
 }
 
+// ---------- issue badge (jira:issueContext dynamicProperties) ----------
+
+export async function contextBadge(payload: any) {
+  const key: string | undefined = payload?.extension?.issue?.key ?? payload?.context?.extension?.issue?.key;
+  let open = 0;
+  try {
+    if (key) open = (await checkIssue(key))?.filter((a) => a.state === 'open').length ?? 0;
+  } catch (e) {
+    console.error('badge check failed', e); // the badge must render even if the check fails
+  }
+  return { status: { type: 'badge', value: { label: String(open) } } };
+}
+
 // ---------- resolver (Custom UI) ----------
+
+/** The issue comes from the module context, never from the payload, so a page can't act on other issues. */
+function issueKeyOf(req: Request): string {
+  const key = (req.context as any)?.extension?.issue?.key;
+  if (!key) throw new Error('This action needs an issue');
+  return key;
+}
+
+/** Writes happen as the app; this makes sure the person asking can actually see the issue. */
+async function userCanSee(issueKey: string) {
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary,project,components`);
+  if (!res.ok) throw new Error('You don’t have access to this issue');
+  return res.json();
+}
+
+type Person = { name: string; avatarUrl?: string };
+
+async function people(ps: Precedent[]): Promise<Map<string, Person[]>> {
+  // Names written in the content win (deciders aren't always accounts). Otherwise look the accounts up.
+  const ids = [...new Set(ps.filter((p) => !p.deciderNames.length).flatMap((p) => p.decidedBy))].slice(0, 20);
+  const users = new Map<string, Person>();
+  await Promise.all(ids.map(async (id) => {
+    const res = await api.asApp().requestJira(route`/rest/api/3/user?accountId=${id}`);
+    if (res.ok) {
+      const u = await res.json();
+      users.set(id, { name: u.displayName, avatarUrl: u.avatarUrls?.['48x48'] });
+    }
+  }));
+  return new Map(ps.map((p) => [p.id, p.deciderNames.length ? p.deciderNames.map((name) => ({ name })) : p.decidedBy.map((id) => users.get(id)).filter((x): x is Person => !!x)]));
+}
+
+async function panelData(issueKey: string) {
+  const alerts = (await checkIssue(issueKey)) ?? [];
+  const ledger = ledgerStore();
+  const precedents = (await Promise.all(alerts.map((a) => ledger.get(a.precedentId)))).filter((p): p is Precedent => !!p);
+  const byId = new Map(precedents.map((p) => [p.id, p]));
+  const deciders = await people(precedents);
+  const order = { open: 0, acknowledged: 1, overridden: 2, dismissed: 3 } as const;
+  return {
+    issueKey,
+    checkedAt: new Date().toISOString(),
+    alerts: alerts
+      .filter((a) => byId.has(a.precedentId))
+      .sort((a, b) => order[a.state] - order[b.state] || b.score - a.score)
+      .map((a: StoredAlert) => {
+        const p = byId.get(a.precedentId)!;
+        return {
+          id: a.id, type: a.type, score: a.score, reasons: a.reasons, state: a.state, resolution: a.resolution,
+          precedent: {
+            id: p.id, kind: p.kind, status: p.status, title: p.title, statement: p.statement, rationale: p.rationale,
+            docRef: p.docRef, decidedAt: p.decidedAt, source: { type: p.source.type, url: p.source.url, title: p.source.title },
+          },
+          deciders: deciders.get(p.id) ?? [],
+        };
+      }),
+  };
+}
 
 const resolver = new Resolver();
 
+resolver.define('getPanel', async (req) => {
+  const key = issueKeyOf(req);
+  await userCanSee(key);
+  return panelData(key);
+});
+
+resolver.define('setAlertState', async (req) => {
+  const key = issueKeyOf(req);
+  await userCanSee(key);
+  const { group, state, note } = (req.payload ?? {}) as { group?: string; state?: string; note?: string };
+  if (!group || !['acknowledged', 'dismissed', 'open'].includes(state ?? '')) throw new Error('Unknown action');
+  await setState(alertStore(), key, alertId(key, group), state as 'acknowledged' | 'dismissed' | 'open', req.context.accountId ?? 'unknown', String(note ?? '').slice(0, 500));
+  return panelData(key);
+});
+
+resolver.define('overrideAlert', async (req) => {
+  const key = issueKeyOf(req);
+  const issue = await userCanSee(key);
+  const { group, statement, rationale } = (req.payload ?? {}) as { group?: string; statement?: string; rationale?: string };
+  if (!group || typeof statement !== 'string') throw new Error('Write the new decision first');
+  const me = await api.asUser().requestJira(route`/rest/api/3/myself`);
+  const displayName = me.ok ? (await me.json()).displayName : undefined;
+  const site = await forgeClient().siteUrl();
+  await withIndexing((ledger) =>
+    overrideAlert(
+      { alerts: alertStore(), ledger },
+      { key, url: `${site}/browse/${key}`, summary: issue.fields?.summary ?? '', projectKey: issue.fields?.project?.key ?? key.split('-')[0], components: (issue.fields?.components ?? []).map((c: any) => c.name) },
+      alertId(key, group),
+      { statement, rationale: typeof rationale === 'string' ? rationale.slice(0, 2000) : undefined },
+      { accountId: req.context.accountId ?? 'unknown', displayName },
+    ),
+  );
+  return panelData(key);
+});
+
 resolver.define('getLedgerStats', async () => {
-  const all = await new KvsLedgerStore().listAll();
+  const all = await ledgerStore().listAll();
   const count = (f: (p: (typeof all)[number]) => string) =>
     all.reduce<Record<string, number>>((m, p) => ((m[f(p)] = (m[f(p)] ?? 0) + 1), m), {});
   return {
@@ -91,9 +208,22 @@ resolver.define('getLedgerStats', async () => {
   };
 });
 
+const adminOnly = (req: Request) => {
+  if (req.context.moduleKey !== ADMIN_MODULE) throw new Error('Only available on the Precedent settings page');
+};
+
+resolver.define('getSettings', async (req) => {
+  adminOnly(req);
+  return loadSettings();
+});
+
+resolver.define('saveSettings', async (req) => {
+  adminOnly(req);
+  return saveSettings(req.payload);
+});
+
 resolver.define('startRescan', async (req) => {
-  // Rescan is an admin action: only the settings page (jira:adminPage) may start one.
-  if (req.context.moduleKey !== 'precedent-settings') throw new Error('Rescan is only available on the admin page');
+  adminOnly(req);
   const current = await kvs.get<RescanStatus>(STATUS_KEY);
   // A consumer killed at its 900 s timeout never writes 'failed', so a stale run doesn't block a new one.
   const since = Date.parse(current?.startedAt ?? current?.queuedAt ?? '') || 0;

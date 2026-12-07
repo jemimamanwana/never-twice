@@ -9,7 +9,7 @@
     "seed:dry": "tsx scripts/seed/index.ts --dry-run",
     "type-check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.scripts.json",
     "test": "jest",
-    "build:ui": "npm --prefix static/hq run build",
+    "build:ui": "npm --prefix static/hq run build && npm --prefix static/panel run build",
     "predeploy": "npm run build:ui",
     "eval": "tsx scripts/eval.ts"
   },
