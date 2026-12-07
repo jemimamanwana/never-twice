@@ -10,7 +10,8 @@
     "type-check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.scripts.json",
     "test": "jest",
     "build:ui": "npm --prefix static/hq run build",
-    "predeploy": "npm run build:ui"
+    "predeploy": "npm run build:ui",
+    "eval": "tsx scripts/eval.ts"
   },
   "devDependencies": {
     "@types/jest": "^29.5.14",
