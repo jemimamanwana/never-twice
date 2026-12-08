@@ -6,6 +6,7 @@ import Resolver, { type Request } from '@forge/resolver';
 import { alertId, overrideAlert, setState, type StoredAlert } from './alerts/service';
 import { refOf, sourceLabel } from './engine/engine';
 import { alertStore, checkIssue, ledgerStore, loadSettings, rebuildIndex, saveSettings, withIndexing } from './forge/app';
+import { userVisibility } from './forge/asUser';
 import { forgeClient } from './forge/client';
 import { ingestConfluencePage, ingestJiraIssue, rescanAll } from './ingest/sources';
 import { sourceKeyOf } from './ledger/store';
@@ -140,7 +141,9 @@ async function panelData(issueKey: string) {
   const alerts = (await checkIssue(issueKey)) ?? [];
   const ledger = ledgerStore();
   const ids = [...new Set(alerts.flatMap((a) => [a.precedentId, ...(a.supporting ?? []).map((s) => s.precedentId)]))];
-  const precedents = (await Promise.all(ids.map((id) => ledger.get(id)))).filter((p): p is Precedent => !!p);
+  const stored = (await Promise.all(ids.map((id) => ledger.get(id)))).filter((p): p is Precedent => !!p);
+  // Only evidence the viewer can open themselves: the ledger was built as the app.
+  const precedents = await userVisibility()(stored);
   const byId = new Map(precedents.map((p) => [p.id, p]));
   const deciders = await people(precedents);
   const order = { open: 0, acknowledged: 1, overridden: 2, dismissed: 3 } as const;
@@ -244,3 +247,7 @@ resolver.define('startRescan', async (req) => {
 });
 
 export const handler = resolver.getDefinitions();
+
+// ---------- Rovo actions (also the MCP tools) ----------
+
+export { checkPrecedentAction, explainWhyAction, recordDecisionAction, searchDecisionsAction, whoKnowsAction } from './actions/forge';

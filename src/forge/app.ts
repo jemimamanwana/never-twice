@@ -46,7 +46,7 @@ export async function rebuildIndex() {
   return all.length;
 }
 
-function engineDeps(): EngineDeps {
+export function makeEngineDeps(): EngineDeps {
   const ledger = ledgerStore();
   const index = indexStore();
   return {
@@ -65,6 +65,6 @@ function engineDeps(): EngineDeps {
 export async function checkIssue(issueKey: string, client: AtlassianClient = forgeClient()): Promise<StoredAlert[] | null> {
   const json = await client.getIssue(issueKey);
   if (!json) return null;
-  const matches = await checkWorkItem(workItemFromApi(json), engineDeps(), await loadSettings());
+  const matches = await checkWorkItem(workItemFromApi(json), makeEngineDeps(), await loadSettings());
   return reconcile(alertStore(), issueKey, matches);
 }

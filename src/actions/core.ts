@@ -1,0 +1,292 @@
+// The five Rovo actions (CLAUDE.md §5 Tier 2), platform-free so they're tested against the seed
+// ledger. Forge wiring (inputs, user context, permission filtering) lives in ./forge.ts.
+//
+// Every result carries receipts: the source link, who decided and when. When nothing matches, the
+// result says so plainly, so the agent can answer "no recorded decision" instead of guessing.
+import { termsOf } from '../engine/bm25';
+import { checkWorkItem, formatDate, refOf, sourceLabel, type EngineDeps, type Match, type WorkItem } from '../engine/engine';
+import type { EngineSettings } from '../engine/settings';
+import { buildCandidate, sha } from '../ingest/candidate';
+import { workItemFromApi } from '../ingest/api';
+import { precedentId } from '../ledger/ingest';
+import type { LedgerStore } from '../ledger/store';
+import { docRefs, shortTitle, tokenize } from '../shared/text';
+import type { Precedent, PrecedentStatus } from '../shared/types';
+
+export interface ActionDeps {
+  engine: EngineDeps;
+  ledger: LedgerStore;
+  settings: EngineSettings;
+  /** Drops precedents whose source page or issue the caller can't open. */
+  visible(ps: Precedent[]): Promise<Precedent[]>;
+  /** Reads an issue as the caller: null if it doesn't exist or they can't see it. */
+  getIssue(key: string): Promise<any | null>;
+  getComments(key: string): Promise<any[]>;
+  now?: Date;
+}
+
+export class ActionError extends Error {}
+
+const ISSUE_KEY = /^[A-Z][A-Z0-9_]+-\d+$/;
+const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+/** A precedent as the agent sees it: enough to quote and cite, nothing internal. */
+export function cite(p: Precedent) {
+  return {
+    ref: refOf(p),
+    kind: p.kind,
+    status: p.status,
+    title: p.title,
+    statement: p.statement,
+    ...(p.rationale ? { rationale: p.rationale } : {}),
+    decided: formatDate(p.decidedAt),
+    decidedBy: p.deciderNames,
+    source: { label: sourceLabel(p), url: p.source.url },
+  };
+}
+
+// ---------- retrieval ----------
+
+export type Ranked = { precedent: Precedent; relevance: number };
+
+/**
+ * Ranks the ledger for a free-text topic. A question is short and a precedent may be long, so
+ * relevance blends how much of the question the precedent covers (most of the weight) with how much
+ * of the precedent the question covers. Words like "why did we" are stopwords and drop out.
+ */
+export async function rank(
+  query: string, deps: ActionDeps,
+  opts: { statuses?: PrecedentStatus[]; project?: string; limit?: number; min?: number } = {},
+): Promise<Ranked[]> {
+  const terms = new Set([...tokenize(query), ...docRefs(query).map((r) => r.toLowerCase())]);
+  if (!terms.size) return [];
+  const idx = await deps.engine.loadIndex(terms);
+  if (!idx) return [];
+  const qWeight = [...terms].reduce((a, t) => a + idx.idf(t), 0) || 1;
+  const hits = [...idx.search(terms)]
+    .map(([id, h]) => ({ id, h, q: h.matched.reduce((a, t) => a + idx.idf(t), 0) / qWeight }))
+    .sort((x, y) => y.q - x.q || y.h.raw - x.h.raw)
+    .slice(0, 40);
+  const statuses = opts.statuses ?? ['active'];
+  const out: Ranked[] = [];
+  for (const { id, h, q } of hits) {
+    const p = await deps.engine.getPrecedent(id);
+    if (!p || !statuses.includes(p.status)) continue;
+    const self = idx.selfScore(id, termsOf(p));
+    let relevance = 0.7 * q + 0.3 * (self > 0 ? Math.min(1, h.raw / self) : 0);
+    // A document named in the question ("ADR-011") is what the question is about.
+    if (p.docRef && terms.has(p.docRef.toLowerCase())) relevance = Math.max(relevance, 0.9);
+    if (opts.project && p.scope.projectKeys.length && !p.scope.projectKeys.includes(opts.project)) relevance *= 0.6;
+    if (relevance >= (opts.min ?? 0.3)) out.push({ precedent: p, relevance: Math.round(relevance * 100) / 100 });
+  }
+  out.sort((a, b) => b.relevance - a.relevance);
+  const visible = new Set((await deps.visible(out.map((r) => r.precedent))).map((p) => p.id));
+  return out.filter((r) => visible.has(r.precedent.id)).slice(0, opts.limit ?? 8);
+}
+
+// ---------- search-decisions ----------
+
+export async function searchDecisions(input: { query?: unknown; project?: unknown }, deps: ActionDeps) {
+  const query = clean(input.query, 300);
+  if (!query) throw new ActionError('Say what to search for, e.g. "payment retries".');
+  const project = clean(input.project, 20).toUpperCase() || undefined;
+  const ranked = await rank(query, deps, { project, statuses: ['active', 'superseded'], limit: 6 });
+  if (!ranked.length) return { query, found: 0, message: `No recorded decision matches "${query}". Offer to record one.` };
+  return {
+    query,
+    found: ranked.length,
+    results: ranked.map((r) => ({ ...cite(r.precedent), relevance: r.relevance })),
+    ...(ranked.some((r) => r.precedent.status !== 'active') ? { note: 'Superseded decisions are history, not current policy. Say so when citing them.' } : {}),
+  };
+}
+
+// ---------- check-precedent ----------
+
+function explain(m: Match) {
+  return {
+    type: m.type,
+    verdict: m.verdict,
+    ...cite(m.precedent),
+    reasons: m.reasons,
+    ...(m.supporting?.length ? { supporting: m.supporting.map((s) => ({ type: s.type, ...cite(s.precedent) })) } : {}),
+  };
+}
+
+export async function checkPrecedent(input: { issueKey?: unknown; text?: unknown }, deps: ActionDeps) {
+  const key = clean(input.issueKey, 40).toUpperCase();
+  const text = clean(input.text, 4000);
+  let item: WorkItem;
+  if (key) {
+    if (!ISSUE_KEY.test(key)) throw new ActionError(`"${key}" doesn't look like an issue key (e.g. PAY-41).`);
+    const json = await deps.getIssue(key);
+    if (!json) throw new ActionError(`Couldn't open ${key}. It may not exist, or you may not have access to it.`);
+    item = workItemFromApi(json);
+    if (text) item.description = `${item.description}\n${text}`;
+  } else if (text) {
+    item = { projectKey: '', summary: text, description: '', labels: [], components: [], linkedIssueKeys: [] };
+  } else {
+    throw new ActionError('Give an issue key or describe the planned work.');
+  }
+  const matches = await checkWorkItem(item, deps.engine, deps.settings, deps.now);
+  const visible = new Set((await deps.visible(matches.flatMap((m) => [m.precedent, ...(m.supporting ?? []).map((s) => s.precedent)]))).map((p) => p.id));
+  const shown = matches.filter((m) => visible.has(m.precedent.id)).map((m) => ({ ...m, supporting: m.supporting?.filter((s) => visible.has(s.precedent.id)) }));
+  const checked = key || 'the described work';
+  if (!shown.length) return { checked, alerts: 0, message: `No recorded decision or incident conflicts with ${checked}.` };
+  return { checked, alerts: shown.length, results: shown.map(explain) };
+}
+
+// ---------- record-decision ----------
+
+export type Actor = { accountId: string; displayName?: string };
+
+/** Ids of the active precedents a "supersedes" value names: a document ("ADR-007") or a precedent id. */
+async function resolveSupersedes(value: string, ledger: LedgerStore): Promise<Precedent[]> {
+  const doc = docRefs(value)[0];
+  if (doc) return (await ledger.listByDocRef(doc)).filter((p) => p.status === 'active');
+  const p = await ledger.get(value);
+  return p && p.status === 'active' ? [p] : [];
+}
+
+/**
+ * Records a decision from chat. The ledger store should be an IndexingStore so the new decision is
+ * searchable at once. Superseding marks every active statement of the named document as superseded.
+ */
+export async function recordDecision(
+  input: { title?: unknown; statement?: unknown; rationale?: unknown; issueKey?: unknown; supersedes?: unknown },
+  deps: Pick<ActionDeps, 'ledger' | 'getIssue'> & { siteUrl: string },
+  actor: Actor, now = new Date().toISOString(),
+) {
+  const statement = clean(input.statement, 1000);
+  if (statement.length < 10) throw new ActionError('Write the decision itself in a sentence or two.');
+  const title = clean(input.title, 120) || shortTitle(statement);
+  const rationale = clean(input.rationale, 2000) || undefined;
+  const key = clean(input.issueKey, 40).toUpperCase();
+  const supersedesValue = clean(input.supersedes, 100);
+
+  let issue: { url: string; summary: string; projectKey: string; components: string[] } | undefined;
+  if (key) {
+    if (!ISSUE_KEY.test(key)) throw new ActionError(`"${key}" doesn't look like an issue key (e.g. PAY-41).`);
+    const json = await deps.getIssue(key);
+    if (!json) throw new ActionError(`Couldn't open ${key}. It may not exist, or you may not have access to it.`);
+    const f = json.fields ?? {};
+    issue = { url: `${deps.siteUrl}/browse/${key}`, summary: f.summary ?? '', projectKey: f.project?.key ?? key.split('-')[0], components: (f.components ?? []).map((c: any) => String(c.name).toLowerCase()) };
+  }
+  const olds = supersedesValue ? await resolveSupersedes(supersedesValue, deps.ledger) : [];
+  if (supersedesValue && !olds.length) throw new ActionError(`Couldn't find an active decision called "${supersedesValue}" to supersede.`);
+
+  const sourceKey = `manual:${key || 'chat'}`;
+  const c = buildCandidate({
+    kind: 'decision', title, statement, rationale,
+    scope: { projectKeys: issue ? [issue.projectKey] : [], components: issue?.components ?? [], spaceKeys: [...new Set(olds.flatMap((o) => o.scope.spaceKeys))] },
+    decidedBy: [actor.accountId], deciderNames: actor.displayName ? [actor.displayName] : [], decidedAt: now,
+    confidence: 1, sourceKey, fragment: 'r' + sha(`${statement}|${now}`, 10), sourceType: 'manual',
+    url: issue?.url ?? deps.siteUrl, sourceTitle: issue ? `${key}: ${issue.summary}` : `Recorded in chat: ${title}`, excerpt: statement,
+    extraTags: [...new Set(olds.map((o) => o.docRef).filter((d): d is string => !!d))],
+    relatedIssueKeys: key ? [key] : [],
+    ...(olds[0]?.docRef ? { supersedesRef: { doc: olds[0].docRef } } : {}),
+  });
+  const decision: Precedent = { ...c, id: precedentId(c.source.id), status: 'active', ...(olds[0] ? { supersedes: olds[0].id } : {}), createdAt: now, updatedAt: now };
+  await deps.ledger.put(decision);
+  for (const o of olds) await deps.ledger.put({ ...o, status: 'superseded', updatedAt: now });
+  return {
+    recorded: cite(decision),
+    ...(olds.length ? { superseded: olds.map(cite) } : {}),
+    message: olds.length
+      ? `Recorded. ${refOf(olds[0])} is now marked superseded, and new work is checked against this decision.`
+      : 'Recorded. New work is checked against this decision from now on.',
+  };
+}
+
+// ---------- explain-why ----------
+
+/**
+ * The history of a topic: the matching decisions, every statement of their documents, and what
+ * superseded what, oldest first. Superseded entries stay in, because the "why" lives in the chain.
+ */
+export async function explainWhy(input: { topic?: unknown }, deps: ActionDeps) {
+  const topic = clean(input.topic, 300);
+  if (!topic) throw new ActionError('Say which decision or topic to explain, e.g. "Postgres for the ledger".');
+  const ranked = await rank(topic, deps, { statuses: ['active', 'superseded', 'revoked'], limit: 6, min: 0.35 });
+  if (!ranked.length) return { topic, found: 0, message: `No recorded decision about "${topic}". Offer to record one.` };
+
+  const byId = new Map(ranked.map((r) => [r.precedent.id, r.precedent]));
+  const docs = [...new Set(ranked.map((r) => r.precedent.docRef).filter((d): d is string => !!d))];
+  for (const d of docs) for (const p of await deps.ledger.listByDocRef(d)) byId.set(p.id, p);
+  // Follow supersession pointers both ways, a few hops: the decision that replaced this one, and the one it replaced.
+  for (let hop = 0; hop < 3; hop++) {
+    for (const p of [...byId.values()]) {
+      if (p.supersedes && !byId.has(p.supersedes)) {
+        const older = await deps.ledger.get(p.supersedes);
+        if (older) byId.set(older.id, older);
+      }
+    }
+    for (const d of new Set([...byId.values()].map((p) => p.docRef).filter((x): x is string => !!x))) {
+      for (const p of await deps.ledger.listBySupersedesDoc(d)) byId.set(p.id, p);
+    }
+  }
+  const all = await deps.visible([...byId.values()]);
+  const supersededBy = new Map<string, Precedent>();
+  for (const p of all) if (p.supersedes) supersededBy.set(p.supersedes, p);
+
+  const timeline = all
+    .sort((a, b) => a.decidedAt.localeCompare(b.decidedAt) || refOf(a).localeCompare(refOf(b)))
+    .slice(0, 12)
+    .map((p) => {
+      const by = supersededBy.get(p.id);
+      return { ...cite(p), ...(by ? { supersededBy: { ref: refOf(by), statement: by.statement, decided: formatDate(by.decidedAt) } } : {}) };
+    });
+  return {
+    topic,
+    current: timeline.filter((t) => t.status === 'active').map((t) => `${t.ref}: ${t.statement}`),
+    timeline,
+  };
+}
+
+// ---------- who-knows ----------
+
+type Expert = { name: string; accountId?: string; score: number; evidence: string[] };
+
+/**
+ * People ranked by involvement in the matching precedents, from the ledger alone: deciders count
+ * most, then assignees and commenters on the issues behind those precedents. Teamwork Graph only
+ * ever adds to this list; it is never needed for an answer.
+ */
+export async function whoKnows(input: { topic?: unknown }, deps: ActionDeps) {
+  const topic = clean(input.topic, 300);
+  if (!topic) throw new ActionError('Say which topic, e.g. "webhooks" or "payment retries".');
+  const ranked = await rank(topic, deps, { statuses: ['active', 'superseded'], limit: 8, min: 0.35 });
+  if (!ranked.length) return { topic, found: 0, message: `No recorded decisions about "${topic}", so no one stands out. Offer to record one.` };
+
+  const people = new Map<string, Expert>();
+  const credit = (name: string | undefined, accountId: string | undefined, score: number, why: string) => {
+    if (!name || name === 'Unknown') return;
+    const k = name.toLowerCase();
+    const e = people.get(k) ?? { name, score: 0, evidence: [] };
+    e.accountId ??= accountId;
+    e.score += score;
+    if (!e.evidence.includes(why) && e.evidence.length < 4) e.evidence.push(why);
+    people.set(k, e);
+  };
+
+  const issues = new Map<string, number>(); // issue key -> best relevance
+  for (const { precedent: p, relevance } of ranked) {
+    const ref = refOf(p);
+    const ids = p.decidedBy.length === p.deciderNames.length ? p.decidedBy : [];
+    p.deciderNames.forEach((n, i) => credit(n, ids[i], 3 * relevance, `${p.kind === 'lesson' ? 'Lesson from' : 'Decided'} ${ref} (${formatDate(p.decidedAt)})`));
+    for (const k of p.relatedIssueKeys.slice(0, 3)) issues.set(k, Math.max(issues.get(k) ?? 0, relevance));
+  }
+  // Bounded: a handful of issue reads per question.
+  const top = [...issues].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  await Promise.all(top.map(async ([key, rel]) => {
+    const json = await deps.getIssue(key);
+    if (!json) return;
+    const a = json.fields?.assignee;
+    if (a?.displayName) credit(a.displayName, a.accountId, 2 * rel, `Assignee on ${key}`);
+    const comments = await deps.getComments(key);
+    for (const c of comments.slice(0, 20)) credit(c.author?.displayName, c.author?.accountId, rel, `Discussed ${key}`);
+  }));
+
+  const ranking = [...people.values()].sort((a, b) => b.score - a.score).slice(0, 5)
+    .map((e) => ({ name: e.name, ...(e.accountId ? { accountId: e.accountId } : {}), score: Math.round(e.score * 100) / 100, evidence: e.evidence, from: 'ledger' as const }));
+  return { topic, people: ranking, basedOn: ranked.slice(0, 4).map((r) => cite(r.precedent)) };
+}
