@@ -4,7 +4,7 @@
 
 Built on Forge for Codegeist 2026. Runs on Atlassian: no external egress.
 
-> Work in progress. Tier 1 (ingestion, ledger, engine, issue panel) is in; the Rovo agent, MCP server, Teamwork Graph enrichment and the Confluence macro are next.
+> Work in progress. Tier 1 (ingestion, ledger, engine, issue panel) is in; the Rovo agent and MCP tools are deployed and being tested; Teamwork Graph enrichment and the Confluence macro are next.
 
 ## How it decides
 
@@ -20,6 +20,20 @@ Retrieval is deterministic and explainable, inside Forge. No LLM calls.
 5. **Every alert explains itself**: a one-sentence verdict (*This work goes against ADR-007, a decision the team already made.*), the reasons (*Proposes what ADR-007 rules out: "automatically" + "client" + "timeout" + "retry"*, *Same component: payments-gateway*), and who decided and when (*Thandi Mokoena and Kagiso Dube, 14 Mar 2026*).
 
 One alert per document (an ADR with three statements is one alert). An incident is one document too: the decision taken in its Jira thread ("No client-side retries for card payments, ever.") rides on the INC-12 card as supporting evidence instead of raising a second alert. Dates come from the content: a Jira incident filed or migrated after the fact takes the date on its postmortem's `Date:` line. Superseded decisions and decisions recorded on the same issue never alert. Thresholds are editable on the admin page (Jira settings → Apps → Precedent settings).
+
+## Rovo agent and MCP tools
+
+Five actions, shared by the **Precedent** Rovo agent and the `rovo:mcp` server (Preview):
+
+| Action | What it returns |
+|---|---|
+| `search-decisions(query, project?)` | ranked decisions with who decided, when, and the source |
+| `check-precedent(issueKey?, text?)` | the same verdicts as the issue panel, for an issue or a plan described in chat |
+| `record-decision(title, statement, rationale, issueKey?, supersedes?)` | a new decision, searchable at once; `supersedes: ADR-007` retires the old one |
+| `explain-why(topic)` | the decision chain oldest first, superseded entries included with what replaced them |
+| `who-knows(topic)` | people ranked from the ledger: deciders first, then assignees and commenters, with evidence |
+
+Results only include sources the person asking can open: the ledger is built as the app, so every page and issue behind an answer is checked as the user (the issue panel does the same). When nothing matches, the action says so, and the agent answers "no recorded decision" instead of guessing.
 
 ## Eval
 
@@ -40,7 +54,7 @@ The same numbers are asserted in `test/engine.test.ts`, so a change that regress
 
 ```sh
 npm install
-npm test             # 118 tests: extractors, ledger, engine, alerts, eval
+npm test             # 131 tests: extractors, ledger, engine, alerts, eval
 npm run eval         # per-item eval table
 npm run build:ui     # Custom UI bundles (static/panel, static/hq)
 bash scripts/dev/forge-env.sh deploy -e development   # Forge CLI with credentials from .env

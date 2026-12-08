@@ -144,7 +144,7 @@ Thresholds are configurable on the admin page. Ship sensible defaults, tuned on 
 - [x] Ingestion: Confluence pages (decision nodes, ADR template, postmortem template) and Jira comments and issues. Triggers on create/update plus a manual "Rescan" button. Read the decision date from the content (`Date:` field, decision text), never from page `createdAt`, because seeded and migrated pages can't be backdated.
 - [x] Decision Ledger storage (Forge custom entities, `@forge/kvs`) + BM25 index
 - [x] Precedent Engine + tests + eval
-- [ ] **Jira issue panel** ("Precedent"): shows alerts with evidence cards (title, statement, decider avatar, date, source link, reasons). Actions: *Acknowledge*, *Override with new decision* (writes a new Precedent that supersedes the old one), *Dismiss (not relevant)*.
+- [x] **Jira issue panel** ("Precedent"): shows alerts with evidence cards (title, statement, decider avatar, date, source link, reasons). Actions: *Acknowledge*, *Override with new decision* (writes a new Precedent that supersedes the old one), *Dismiss (not relevant)*.
 - [ ] Optional badge: "⚠ 1 precedent" via `jira:issueContext` with a `status` badge (`jira:issueGlance` is deprecated)
 
 ### TIER 2: Agent + MCP (must be done by **Dec 16**)

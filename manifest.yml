@@ -1,5 +1,5 @@
-# Tier 1 subset of the CLAUDE.md §6 manifest: only modules whose handlers exist.
-# HQ, macro, actions, agent and MCP are added with their tiers.
+# CLAUDE.md §6 manifest, built up tier by tier: only modules whose handlers exist.
+# HQ and the macro are added with Tier 3.
 # Scopes are the full §6 list now, so later tiers don't force a re-consent on every install.
 app:
   id: ari:cloud:ecosystem::app/49ec543c-db12-4350-9342-3e4c98f3365a
@@ -10,6 +10,13 @@ app:
       required: true
     confluence:
       required: false
+  rovo:
+    tag: prec
+    description: Team decision memory. Catches work that conflicts with past decisions and incidents.
+    keywords:
+      - decisions
+      - adr
+      - postmortem
   storage:
     entities:
       - name: precedent
@@ -123,6 +130,121 @@ modules:
     - key: rescan-queue-consumer   # module keys are shared with function keys, so it can't be rescan-consumer
       queue: rescan-queue
       function: rescan-consumer
+  action:
+    - key: search-decisions
+      name: Search decisions
+      function: action-search
+      actionVerb: GET
+      description: |
+        Search the team's recorded decisions and incident lessons for a topic. Returns ranked decisions with who decided, when, and the source link.
+      inputs:
+        query:
+          title: Query
+          type: string
+          required: true
+          description: What to search for, in a few words, e.g. "payment retries" or "Postgres ledger"
+        project:
+          title: Project key
+          type: string
+          required: false
+          description: Optional Jira project key to prefer, e.g. PAY
+    - key: check-precedent
+      name: Check precedent
+      function: action-check
+      actionVerb: GET
+      description: |
+        Check a Jira issue or a described plan against past decisions and incidents. Returns conflicts and repeat-incident warnings with reasons and sources. With no input, checks the issue in view.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: Jira issue key to check, e.g. PAY-41
+        text:
+          title: Planned work
+          type: string
+          required: false
+          description: A description of the planned work, if there is no issue yet
+    - key: record-decision
+      name: Record decision
+      function: action-record
+      actionVerb: CREATE
+      description: |
+        Record a new team decision, optionally linked to a Jira issue and replacing an earlier decision. Confirm the statement with the user first.
+      inputs:
+        title:
+          title: Title
+          type: string
+          required: true
+          description: Short human title, e.g. "Server-side retries only"
+        statement:
+          title: Decision
+          type: string
+          required: true
+          description: The decision itself in one to three sentences
+        rationale:
+          title: Rationale
+          type: string
+          required: true
+          description: Why the team decided this
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: Jira issue the decision was made on, e.g. PAY-41
+        supersedes:
+          title: Supersedes
+          type: string
+          required: false
+          description: The earlier decision this replaces, as a document reference such as ADR-007
+    - key: explain-why
+      name: Explain why
+      function: action-explain
+      actionVerb: GET
+      description: |
+        Explain why the team works a certain way: the decisions on a topic over time, oldest first, including superseded ones and what replaced them.
+      inputs:
+        topic:
+          title: Topic
+          type: string
+          required: true
+          description: The decision or topic, e.g. "Postgres for the ledger" or "payment retries"
+    - key: who-knows
+      name: Who knows
+      function: action-who
+      actionVerb: GET
+      description: |
+        Find who knows most about a topic: deciders of matching decisions, then assignees and commenters on related issues, with evidence.
+      inputs:
+        topic:
+          title: Topic
+          type: string
+          required: true
+          description: The topic, e.g. "webhooks"
+  rovo:agent:
+    - key: precedent-agent
+      name: Precedent
+      description: Answers why the team decided things, whether work conflicts with past decisions, and who knows a topic. Always cites sources.
+      prompt: resource:agent-prompt;prompt.txt
+      conversationStarters:
+        - Why did we choose Postgres for the ledger?
+        - Has this been tried before?
+        - Record a decision
+      actions:
+        - search-decisions
+        - check-precedent
+        - record-decision
+        - explain-why
+        - who-knows
+  rovo:mcp:
+    - key: precedent-mcp
+      name: Precedent MCP
+      tools:
+        - search-decisions
+        - check-precedent
+        - record-decision
+        - explain-why
+        - who-knows
   function:
     - key: resolver
       handler: index.handler
@@ -138,12 +260,24 @@ modules:
       timeoutSeconds: 900
     - key: context-badge
       handler: index.contextBadge
+    - key: action-search
+      handler: index.searchDecisionsAction
+    - key: action-check
+      handler: index.checkPrecedentAction
+    - key: action-record
+      handler: index.recordDecisionAction
+    - key: action-explain
+      handler: index.explainWhyAction
+    - key: action-who
+      handler: index.whoKnowsAction
 
 resources:
   - key: panel-ui
     path: static/panel/build
   - key: hq-ui
     path: static/hq/build
+  - key: agent-prompt
+    path: resources/agent
 
 permissions:
   scopes:
