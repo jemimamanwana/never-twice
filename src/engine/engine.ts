@@ -25,9 +25,13 @@ export type Match = {
   precedent: Precedent;
   type: AlertType;
   score: number;
+  /** One plain-English sentence: what this means for the work item. */
+  verdict: string;
   reasons: string[];
   signals: Signals;
   matchedTerms: string[];
+  /** Other evidence from the same document with a different verdict, e.g. the decision taken in an incident's thread. */
+  supporting?: Match[];
 };
 
 export interface EngineDeps {
@@ -48,7 +52,6 @@ export const formatDate = (iso: string) => {
   return Number.isNaN(d.getTime()) ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 };
 
-const names = (xs: string[]) => (xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const quote = (ws: string[]) => ws.map((w) => `“${w}”`).join(' + ');
 
 /** How the issue reads to the engine: stems, the user's own words for them, and structural refs. */
@@ -108,13 +111,51 @@ function coverage(clause: string, terms: Set<string>, idx: Bm25Index) {
 /** Alerts are per document: one ADR, incident, page or issue, however many statements it holds. */
 export const groupOf = (p: Precedent) => p.docRef ?? sourceKeyOf(p);
 
-const label = (p: Precedent) => p.docRef ?? p.source.title;
+const jiraKeyOf = (p: Precedent) => sourceKeyOf(p).match(/^(?:jira|manual):(.+)$/)?.[1];
 
-function decidedReason(p: Precedent) {
-  const when = formatDate(p.decidedAt);
-  const verb = p.kind === 'lesson' ? 'Learned' : 'Decided';
-  if (p.deciderNames.length) return `${verb} by ${names(p.deciderNames)}${when ? `, ${when}` : ''}`;
-  return when ? `${verb} ${when}` : undefined;
+/** Short name for a precedent's document in sentences: "ADR-007", "INC-12", "PAY-14", or the page title. */
+export const refOf = (p: Precedent) => p.docRef ?? jiraKeyOf(p) ?? p.source.title;
+
+/**
+ * The source as an evidence card shows it, without repeating keys: "PAY-1 · INC-12: Duplicate card charges",
+ * "ADR-007: No client-side automatic payment retries", "ADR-015 · Read replicas for reporting".
+ */
+export function sourceLabel(p: Precedent) {
+  const key = jiraKeyOf(p);
+  if (key) {
+    const t = p.source.title;
+    return `${key} · ${t.startsWith(key) ? t.slice(key.length).replace(/^\s*[:\-–]\s*/, '') : t}`;
+  }
+  return p.docRef && !p.source.title.includes(p.docRef) ? `${p.docRef} · ${p.source.title}` : p.source.title;
+}
+
+/** "automatic" and "automatically", "payment" and "payments": one word to a reader, two stems to the tokenizer. */
+const sameWord = (a: string, b: string) => {
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  return x === y || (Math.min(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x)));
+};
+
+/** Surface words with variants collapsed to the shortest form. */
+export function distinctWords(ws: string[]) {
+  const out: string[] = [];
+  for (const w of ws) {
+    const i = out.findIndex((k) => sameWord(k, w));
+    if (i < 0) out.push(w);
+    else if (w.length < out[i].length) out[i] = w;
+  }
+  return out;
+}
+
+function verdictOf(p: Precedent, type: AlertType, v: ReturnType<typeof judge>) {
+  const ref = refOf(p);
+  if (type === 'repeat-incident') return `This looks like what caused ${p.docRef ?? 'a past incident'}, so the same failure could happen again.`;
+  if (type === 'conflict' && v.type === 'conflict') {
+    return v.rule.kind === 'only'
+      ? `${ref} only allows ${[...v.rule.allowed].join(', ')} here, and this work goes beyond that.`
+      : `This work goes against ${ref}, a decision the team already made.`;
+  }
+  if (v.type === 'aligned') return `This looks consistent with ${ref}; it's shown for context.`;
+  return `${ref} covers the same ground. Worth reading before you start.`;
 }
 
 /** Scores one candidate; returns null when it doesn't clear the gates. */
@@ -142,24 +183,28 @@ function evaluate(p: Precedent, hit: { raw: number; matched: string[] }, idx: Bm
   const score = W.text * signals.text + W.tag * signals.tag + W.scope * signals.scope + W.recency * signals.recency + W.link * signals.link;
   if (score < s.alertThreshold) return null;
 
-  const words = (stems: string[]) => [...stems].sort((x, y) => idx.idf(y) - idx.idf(x)).slice(0, 4).map((t) => a.surface.get(t) ?? t);
-  const reasons: string[] = [`Matches ${quote(words(hit.matched))}`];
-  if (repeat) reasons.push(`Resembles ${label(p)}: ${p.source.title.replace(/^(Postmortem\s+)?(INC-\d+:\s*)?/i, '')}`);
+  const words = (stems: string[]) =>
+    distinctWords([...stems].sort((x, y) => idx.idf(y) - idx.idf(x)).map((t) => a.surface.get(t) ?? t)).slice(0, 4);
+  const reasons: string[] = [];
+  let shown: string[] = [];
   if (conflict && verdict.type === 'conflict') {
+    shown = words(verdict.terms);
     reasons.push(
       verdict.rule.kind === 'only'
-        ? `${label(p)} limits ${quote(words(verdict.terms))} to: ${[...verdict.rule.allowed].join(', ')}`
-        : `Proposes what ${label(p)} rules out: ${quote(words(verdict.terms))}`,
+        ? `${refOf(p)} limits ${quote(shown)} to: ${[...verdict.rule.allowed].join(', ')}`
+        : `Proposes what ${refOf(p)} rules out: ${quote(shown)}`,
     );
   }
-  if (verdict.type === 'aligned') reasons.push(`Looks consistent with ${label(p)}`);
+  // Words already named in the rule above aren't repeated.
+  const more = words(hit.matched).filter((w) => !shown.some((k) => sameWord(k, w)));
+  if (more.length) reasons.push(`${shown.length ? 'Also matches' : 'Matches'} ${quote(more)}`);
+  if (repeat) reasons.push(`Resembles ${p.docRef ?? 'a past incident'}`);
+  if (verdict.type === 'aligned') reasons.push(`Looks consistent with ${refOf(p)}`);
   if (scope.reason) reasons.push(scope.reason);
   if (link.reason) reasons.push(link.reason);
-  const decided = decidedReason(p);
-  if (decided) reasons.push(decided);
 
   const type: AlertType = repeat ? 'repeat-incident' : conflict ? 'conflict' : 'related';
-  return { precedent: p, type, score: Math.round(score * 1000) / 1000, reasons, signals, matchedTerms: hit.matched };
+  return { precedent: p, type, score: Math.round(score * 1000) / 1000, verdict: verdictOf(p, type, verdict), reasons, signals, matchedTerms: hit.matched };
 }
 
 /** Checks one work item against the ledger. One alert per document (ADR, incident, page or issue). */
@@ -172,15 +217,31 @@ export async function checkWorkItem(item: WorkItem, deps: EngineDeps, s: EngineS
   const ranked = [...idx.search(a.terms)].sort((x, y) => y[1].raw - x[1].raw).slice(0, CANDIDATES);
   const precedents = await Promise.all(ranked.map(([id]) => deps.getPrecedent(id)));
 
-  const best = new Map<string, Match>();
+  const groups = new Map<string, Match[]>();
   ranked.forEach(([, hit], i) => {
     const p = precedents[i];
     if (!p) return; // index ahead of or behind the ledger: skip, the next rebuild fixes it
     const m = evaluate(p, hit, idx, a, item, s, now);
     if (!m) return;
-    const group = groupOf(p);
-    const cur = best.get(group);
-    if (!cur || TYPE_RANK[m.type] > TYPE_RANK[cur.type] || (TYPE_RANK[m.type] === TYPE_RANK[cur.type] && m.score > cur.score)) best.set(group, m);
+    const g = groups.get(groupOf(p)) ?? [];
+    g.push(m);
+    groups.set(groupOf(p), g);
   });
-  return [...best.values()].sort((x, y) => TYPE_RANK[y.type] - TYPE_RANK[x.type] || y.score - x.score).slice(0, s.maxAlerts);
+  return [...groups.values()].map(merge).sort((x, y) => TYPE_RANK[y.type] - TYPE_RANK[x.type] || y.score - x.score).slice(0, s.maxAlerts);
+}
+
+/**
+ * One card per document. An incident's card leads with the incident (repeat-incident) and carries
+ * the strongest decision taken in its thread as supporting evidence, rather than showing two cards.
+ */
+const LEAD: Record<AlertType, number> = { 'repeat-incident': 3, conflict: 2, related: 1 };
+function merge(ms: Match[]): Match {
+  const byLead = [...ms].sort((x, y) => LEAD[y.type] - LEAD[x.type] || y.score - x.score);
+  const lead = byLead[0];
+  const support = byLead.find((m) => m.type !== lead.type && m.type !== 'related');
+  if (!support) return lead;
+  const verdict = lead.type === 'repeat-incident' && support.type === 'conflict'
+    ? `This looks like what caused ${lead.precedent.docRef ?? 'a past incident'}, and the team decided afterwards not to do it again.`
+    : lead.verdict;
+  return { ...lead, verdict, score: Math.max(lead.score, support.score), supporting: [support] };
 }

@@ -7,7 +7,14 @@ import type { LedgerStore } from '../ledger/store';
 import { shortTitle } from '../shared/text';
 import type { Alert, AlertState, Precedent } from '../shared/types';
 
-export type StoredAlert = Alert & { createdAt: string; updatedAt: string };
+export type StoredAlert = Alert & {
+  /** Plain-English sentence for the card. Optional: alerts stored before it existed lack it. */
+  verdict?: string;
+  /** Other evidence from the same document, e.g. the decision taken in an incident's thread. */
+  supporting?: { precedentId: string; type: Alert['type']; reasons: string[] }[];
+  createdAt: string;
+  updatedAt: string;
+};
 
 export interface AlertStore {
   listByIssue(issueKey: string): Promise<StoredAlert[]>;
@@ -38,11 +45,13 @@ export async function reconcile(store: AlertStore, issueKey: string, matches: Ma
       continue;
     }
     const next: StoredAlert = {
-      id, issueKey, precedentId: m.precedent.id, type: m.type, score: m.score, reasons: m.reasons,
+      id, issueKey, precedentId: m.precedent.id, type: m.type, score: m.score, verdict: m.verdict, reasons: m.reasons,
+      ...(m.supporting?.length ? { supporting: m.supporting.map((s) => ({ precedentId: s.precedent.id, type: s.type, reasons: s.reasons })) } : {}),
       state: prev?.state ?? 'open', resolution: prev?.resolution,
       createdAt: prev?.createdAt ?? now, updatedAt: now,
     };
-    const same = prev && prev.precedentId === next.precedentId && prev.type === next.type && prev.score === next.score && JSON.stringify(prev.reasons) === JSON.stringify(next.reasons);
+    const evidence = (a: StoredAlert) => JSON.stringify([a.precedentId, a.type, a.score, a.verdict, a.reasons, a.supporting ?? []]);
+    const same = prev && evidence(prev) === evidence(next);
     if (!same) await store.put(next);
     out.push(same ? prev! : next);
   }
@@ -113,6 +122,11 @@ export async function overrideAlert(
   const superseded: Precedent = { ...old, status: 'superseded', updatedAt: now };
   await deps.ledger.put(decision);
   await deps.ledger.put(superseded);
+  // A merged card's supporting evidence (the decision taken in an incident's thread) is overridden with it.
+  for (const s of a.supporting ?? []) {
+    const p = await deps.ledger.get(s.precedentId);
+    if (p && p.status === 'active') await deps.ledger.put({ ...p, status: 'superseded', updatedAt: now });
+  }
 
   const alert: StoredAlert = { ...a, state: 'overridden', resolution: { by: actor.accountId, note: statement, at: now }, updatedAt: now };
   await deps.alerts.put(alert);

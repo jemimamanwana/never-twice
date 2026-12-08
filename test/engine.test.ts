@@ -1,7 +1,7 @@
 import { runEval } from '../scripts/eval';
 import { Bm25Index, buildIndex, termsOf } from '../src/engine/bm25';
 import { isAligned, judge, rulesOf } from '../src/engine/classify';
-import { checkWorkItem, formatDate } from '../src/engine/engine';
+import { checkWorkItem, distinctWords, formatDate, groupOf, sourceLabel } from '../src/engine/engine';
 import { MemoryKeyValue, ShardedIndexStore } from '../src/engine/indexStore';
 import { DEFAULT_SETTINGS, parseSettings } from '../src/engine/settings';
 import { tokenize } from '../src/shared/text';
@@ -104,9 +104,30 @@ describe('engine', () => {
     const [top] = await checkWorkItem(item, deps, DEFAULT_SETTINGS, EVAL_NOW);
     expect(top.type).toBe('conflict');
     expect(top.precedent.docRef).toBe('ADR-007');
-    expect(top.reasons[0]).toMatch(/^Matches “/);
-    expect(top.reasons).toEqual(expect.arrayContaining(['Same component: payments-gateway', 'Decided by Thandi Mokoena and Kagiso Dube, 14 Mar 2026']));
-    expect(top.reasons.some((r) => /rules out: .*“retry”/.test(r))).toBe(true);
+    expect(top.verdict).toBe('This work goes against ADR-007, a decision the team already made.');
+    expect(top.reasons[0]).toMatch(/^Proposes what ADR-007 rules out: .*“retry”/);
+    expect(top.reasons).toContain('Same component: payments-gateway');
+    // Deciders and date are shown once, on the card, not again as a reason.
+    expect(top.reasons.some((r) => /^(Decided|Learned)/.test(r))).toBe(false);
+  });
+
+  it('shows INC-12 as one card: the incident, dated from the postmortem, with the decision from its thread', async () => {
+    const { deps } = await seedLedger();
+    const item = workItem({ id: 'demo-retry', origin: 'demo', component: 'payments-gateway', summary: 'Add automatic retry for failed card payments on timeout', description: 'Conversion drops when the acquirer times out. Retry the charge automatically from the checkout client, up to 3 times.' });
+    const ms = await checkWorkItem(item, deps, DEFAULT_SETTINGS, EVAL_NOW);
+    const inc = ms.filter((m) => groupOf(m.precedent) === 'INC-12');
+    expect(inc).toHaveLength(1);
+    expect(ms.some((m) => groupOf(m.precedent) === 'jira:PAY-1')).toBe(false);
+    expect(inc[0].type).toBe('repeat-incident');
+    expect(inc[0].precedent.decidedAt.slice(0, 10)).toBe('2026-03-02');
+    expect(inc[0].supporting?.map((s) => [s.type, s.precedent.statement])).toEqual([['conflict', 'No client-side retries for card payments, ever.']]);
+    expect(inc[0].verdict).toBe('This looks like what caused INC-12, and the team decided afterwards not to do it again.');
+    expect(sourceLabel(inc[0].precedent)).toBe('PAY-1 · INC-12: Duplicate card charges after gateway timeouts');
+  });
+
+  it('collapses word variants and keeps source labels free of repeated keys', () => {
+    expect(distinctWords(['automatically', 'client', 'automatic', 'payments', 'payment', 'card'])).toEqual(['automatic', 'client', 'payment', 'card']);
+    expect(distinctWords(['on', 'one'])).toEqual(['on', 'one']);
   });
 
   it('never alerts an issue against decisions recorded on that same issue', async () => {

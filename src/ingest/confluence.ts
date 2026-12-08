@@ -66,7 +66,8 @@ export function extractConfluencePage(page: ConfluencePageInput): Candidate[] {
 
   const sourceKey = `confluence:${page.id}`;
   const docRef = docRefs(page.title)[0];
-  const decidedAt = parseDate(f.get('date')?.value ?? '') ?? page.createdAt;
+  const contentDate = parseDate(f.get('date')?.value ?? '');
+  const decidedAt = contentDate ?? page.createdAt;
   const who = people(f.get('deciders') ?? f.get('incident lead') ?? f.get('owner') ?? f.get('attendees'));
   const decidedBy = who.ids.length ? who.ids : page.authorId ? [page.authorId] : [];
   const deciderNames = who.names.length ? who.names : page.authorName ? [page.authorName] : [];
@@ -79,7 +80,7 @@ export function extractConfluencePage(page: ConfluencePageInput): Candidate[] {
 
   const base = {
     scope: { projectKeys: [] as string[], components, spaceKeys: [page.spaceKey] },
-    decidedAt, decidedBy, deciderNames, docRef, sourceKey,
+    decidedAt, dateInferred: contentDate ? undefined : (true as const), decidedBy, deciderNames, docRef, sourceKey,
     sourceType: 'confluence' as const, url: page.url, sourceTitle: page.title,
   };
   // The page title is the best human title for an ADR's first decision ("No client-side automatic payment retries").

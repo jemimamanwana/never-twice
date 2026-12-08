@@ -23,9 +23,9 @@ export interface AtlassianClient {
 }
 
 export type Totals = IngestResult & { sources: number; errors: number };
-export const emptyTotals = (): Totals => ({ created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, sources: 0, errors: 0 });
+export const emptyTotals = (): Totals => ({ created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, redated: 0, sources: 0, errors: 0 });
 const add = (t: Totals, r: IngestResult) => {
-  for (const k of ['created', 'updated', 'unchanged', 'removed', 'superseded'] as const) t[k] += r[k];
+  for (const k of ['created', 'updated', 'unchanged', 'removed', 'superseded', 'redated'] as const) t[k] += r[k];
   t.sources++;
 };
 

@@ -4,6 +4,7 @@ import { Queue, type AsyncEvent } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import Resolver, { type Request } from '@forge/resolver';
 import { alertId, overrideAlert, setState, type StoredAlert } from './alerts/service';
+import { refOf, sourceLabel } from './engine/engine';
 import { alertStore, checkIssue, ledgerStore, loadSettings, rebuildIndex, saveSettings, withIndexing } from './forge/app';
 import { forgeClient } from './forge/client';
 import { ingestConfluencePage, ingestJiraIssue, rescanAll } from './ingest/sources';
@@ -129,10 +130,17 @@ async function people(ps: Precedent[]): Promise<Map<string, Person[]>> {
   return new Map(ps.map((p) => [p.id, p.deciderNames.length ? p.deciderNames.map((name) => ({ name })) : p.decidedBy.map((id) => users.get(id)).filter((x): x is Person => !!x)]));
 }
 
+const card = (p: Precedent) => ({
+  id: p.id, kind: p.kind, status: p.status, title: p.title, statement: p.statement, rationale: p.rationale,
+  docRef: p.docRef, ref: refOf(p), decidedAt: p.decidedAt,
+  source: { type: p.source.type, url: p.source.url, title: p.source.title, label: sourceLabel(p) },
+});
+
 async function panelData(issueKey: string) {
   const alerts = (await checkIssue(issueKey)) ?? [];
   const ledger = ledgerStore();
-  const precedents = (await Promise.all(alerts.map((a) => ledger.get(a.precedentId)))).filter((p): p is Precedent => !!p);
+  const ids = [...new Set(alerts.flatMap((a) => [a.precedentId, ...(a.supporting ?? []).map((s) => s.precedentId)]))];
+  const precedents = (await Promise.all(ids.map((id) => ledger.get(id)))).filter((p): p is Precedent => !!p);
   const byId = new Map(precedents.map((p) => [p.id, p]));
   const deciders = await people(precedents);
   const order = { open: 0, acknowledged: 1, overridden: 2, dismissed: 3 } as const;
@@ -145,12 +153,12 @@ async function panelData(issueKey: string) {
       .map((a: StoredAlert) => {
         const p = byId.get(a.precedentId)!;
         return {
-          id: a.id, type: a.type, score: a.score, reasons: a.reasons, state: a.state, resolution: a.resolution,
-          precedent: {
-            id: p.id, kind: p.kind, status: p.status, title: p.title, statement: p.statement, rationale: p.rationale,
-            docRef: p.docRef, decidedAt: p.decidedAt, source: { type: p.source.type, url: p.source.url, title: p.source.title },
-          },
+          id: a.id, type: a.type, score: a.score, verdict: a.verdict, reasons: a.reasons, state: a.state, resolution: a.resolution,
+          precedent: card(p),
           deciders: deciders.get(p.id) ?? [],
+          supporting: (a.supporting ?? [])
+            .filter((s) => byId.has(s.precedentId))
+            .map((s) => ({ type: s.type, precedent: card(byId.get(s.precedentId)!), deciders: deciders.get(s.precedentId) ?? [] })),
         };
       }),
   };

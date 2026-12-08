@@ -99,3 +99,23 @@ body { margin: 0; background: transparent; }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 
 .resolved-toggle { margin: var(--ds-space-100, 8px) 0; }
+
+/* Verdict, supporting evidence, collapsible reasons */
+.verdict { margin: 0 0 var(--ds-space-100, 8px); font-weight: 600; color: var(--ds-text, #172b4d); }
+.card .title { font-weight: 500; color: var(--ds-text-subtle, #44546f); }
+.supporting {
+  margin: 0 0 var(--ds-space-100, 8px); padding: var(--ds-space-100, 8px) var(--ds-space-150, 12px);
+  border-radius: var(--ds-border-radius-100, 4px); background: var(--ds-background-neutral, #091e420f);
+}
+.supporting .statement { margin: 2px 0 4px; border-left: 0; padding-left: 0; }
+.supporting-label { font-size: 11px; font-weight: 700; color: var(--ds-text-subtle, #44546f); }
+.supporting-meta { display: flex; gap: var(--ds-space-100, 8px); align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--ds-text-subtle, #44546f); }
+.more { font-size: 12px; margin: 0 0 var(--ds-space-100, 8px); display: block; }
+.why { margin: 0 0 var(--ds-space-100, 8px); font-size: 12px; color: var(--ds-text-subtle, #44546f); }
+.why summary { cursor: pointer; color: var(--ds-text-subtle, #44546f); font-weight: 600; width: fit-content; }
+.why summary:focus-visible { outline: 2px solid var(--ds-border-focused, #388bff); outline-offset: 2px; }
+.why .reasons { margin: 4px 0 0; }
+.note { margin-top: var(--ds-space-100, 8px); }
+.actions { flex-wrap: nowrap; align-items: center; }
+.subtle-link { color: var(--ds-text-subtle, #44546f); font-size: 14px; padding: 6px 4px; }
+.subtle-link:disabled { opacity: 0.5; cursor: not-allowed; text-decoration: none; }

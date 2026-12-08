@@ -10,7 +10,7 @@ const ingestPage = (store: MemoryStore, pg: ConfluencePageInput, now?: string) =
   upsertSource(store, `confluence:${pg.id}`, extractConfluencePage(pg), now);
 
 async function ingestAll(store: MemoryStore) {
-  const totals = { created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0 };
+  const totals = { created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, redated: 0 };
   for (const pg of seedPages()) {
     const r = await ingestPage(store, pg);
     for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] += r[k];
@@ -30,7 +30,7 @@ describe('idempotent ingestion', () => {
     const first = await ingestAll(store);
     expect(first).toMatchObject({ created: 36, updated: 0, removed: 0 });
     const snapshot = structuredClone([...store.items.entries()]);
-    expect(await ingestAll(store)).toEqual({ created: 0, updated: 0, unchanged: 36, removed: 0, superseded: 0 });
+    expect(await ingestAll(store)).toEqual({ created: 0, updated: 0, unchanged: 36, removed: 0, superseded: 0, redated: 0 });
     expect([...store.items.entries()]).toEqual(snapshot);
   });
 
@@ -145,5 +145,35 @@ describe('REST adapters', () => {
     expect(issue).toMatchObject({ key: 'PAY-9', url: 'https://x.atlassian.net/browse/PAY-9', components: ['ledger'], statusCategory: 'done', resolved: null, assignee: { accountId: 'u1' } });
     expect(jiraIssueFromApi({ key: 'PAY-1', fields: {} }, 'https://x').projectKey).toBe('PAY');
     expect(jiraCommentFromApi({ id: 7, body: { type: 'doc', content: [] }, created: 'c' }).author.accountId).toBe('unknown');
+  });
+});
+
+describe('document dates', () => {
+  const inc12 = (store: MemoryStore) => [...store.items.values()].filter((p) => p.docRef === 'INC-12');
+
+  it.each([['postmortem first', false], ['incident issue first', true]])('dates the INC-12 issue and its thread from the postmortem (%s)', async (_, issueFirst) => {
+    const store = new MemoryStore();
+    const pm = pageByTitle('Postmortem INC-12');
+    const pay1 = allSeedIssues().find(({ issue }) => issue.key === 'PAY-1')!;
+    const steps = [
+      () => ingestPage(store, pm),
+      () => upsertSource(store, 'jira:PAY-1', extractJiraIssue(pay1.issue, pay1.comments)),
+    ];
+    for (const step of issueFirst ? steps.reverse() : steps) await step();
+    const fromIssue = inc12(store).filter((p) => p.source.id.startsWith('jira:PAY-1#'));
+    expect(fromIssue.length).toBeGreaterThan(1); // the incident lesson and the decision in its comments
+    expect(new Set(inc12(store).map((p) => p.decidedAt.slice(0, 10)))).toEqual(new Set(['2026-03-02']));
+    // Re-ingesting the issue doesn't flip the dates back.
+    const again = await upsertSource(store, 'jira:PAY-1', extractJiraIssue(pay1.issue, pay1.comments));
+    expect(again).toMatchObject({ updated: 0, redated: 0 });
+  });
+
+  it('keeps timestamp dates when the document has no Date line', async () => {
+    const store = new MemoryStore();
+    const pay2 = allSeedIssues().find(({ issue }) => issue.key === 'PAY-2')!;
+    await upsertSource(store, 'jira:PAY-2', extractJiraIssue(pay2.issue, pay2.comments));
+    const ps = [...store.items.values()];
+    expect(ps.length).toBeGreaterThan(0);
+    expect(ps.every((p) => p.dateInferred && p.decidedAt === pay2.comments[0].created)).toBe(true);
   });
 });

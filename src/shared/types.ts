@@ -27,6 +27,11 @@ export type Precedent = {
   /** Display names from the content, used when deciders aren't linked to accounts. */
   deciderNames: string[];
   decidedAt: string;
+  /**
+   * Set when decidedAt came from a timestamp (comment, resolution, page creation) rather than the content.
+   * Such dates are replaced by the content date of the same document (e.g. a postmortem's "Date:" line).
+   */
+  dateInferred?: true;
   supersedes?: string;
   /** Unresolved reference from the content, e.g. { doc: 'ADR-011', quote: '...' }. Resolved into `supersedes`. */
   supersedesRef?: { doc: string; quote?: string };
