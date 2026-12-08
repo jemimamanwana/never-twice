@@ -35,6 +35,8 @@ Five actions, shared by the **Precedent** Rovo agent and the `rovo:mcp` server (
 
 Results only include sources the person asking can open: the ledger is built as the app, so every page and issue behind an answer is checked as the user (the issue panel does the same). When nothing matches, the action says so, and the agent answers "no recorded decision" instead of guessing.
 
+**From the IDE:** connect Claude Code, Cursor or VS Code to `https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a` once a site admin has turned the tools on. Step-by-step: [docs/mcp.md](docs/mcp.md).
+
 ## Eval
 
 `npm run eval` runs the engine on the Kopano Pay seed ledger (36 precedents from 13 pages and 40 issues) against 23 work items:
