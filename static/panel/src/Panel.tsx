@@ -232,7 +232,7 @@ export function Panel() {
 
   if (!data && !error) {
     return (
-      <div className="wrap" aria-busy="true" aria-label="Checking past decisions">
+      <div className="wrap" role="status" aria-busy="true" aria-label="Checking past decisions">
         <div className="skeleton short" />
         <div className="skeleton" />
       </div>

@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+// axe-core against the issue panel in every state a person can reach: loading, empty, error,
+// alerts (merged incident card, acknowledged, resolved), details expanded, override form open.
+// jsdom has no layout, so axe skips colour contrast here; colours come from @atlaskit/tokens,
+// which Atlassian publishes as meeting WCAG AA in light and dark themes.
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import axe from 'axe-core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const invoke = vi.fn();
+vi.mock('@forge/bridge', () => ({ invoke: (...a: unknown[]) => invoke(...a), router: { open: vi.fn() }, view: { theme: { enable: async () => {} } } }));
+
+import { Panel } from '../src/Panel';
+
+const card = (over: Record<string, unknown> = {}) => ({
+  id: 'p1', kind: 'decision', status: 'active', title: 'No client-side automatic payment retries',
+  statement: 'Clients must not retry card payments automatically.', rationale: 'Duplicate charges in INC-12.',
+  docRef: 'ADR-007', ref: 'ADR-007', decidedAt: '2026-03-14T00:00:00.000Z',
+  source: { type: 'confluence', url: 'https://example.atlassian.net/wiki/x', title: 'ADR-007: No client-side automatic payment retries', label: 'ADR-007 · No client-side automatic payment retries' },
+  ...over,
+});
+const people = [{ name: 'Thandi Mokoena' }, { name: 'Kagiso Dube', avatarUrl: 'https://example.com/a.png' }];
+
+const alerts = {
+  issueKey: 'PAY-41', checkedAt: '2026-12-08T10:00:00.000Z',
+  alerts: [
+    { id: 'PAY-41#ADR-007', type: 'conflict', score: 0.8, state: 'open', verdict: 'This work goes against ADR-007, a decision the team already made.', reasons: ['Proposes what ADR-007 rules out: “retry” + “timeout”', 'Same component: payments-gateway'], precedent: card(), deciders: people },
+    {
+      id: 'PAY-41#INC-12', type: 'repeat-incident', score: 0.7, state: 'open', verdict: 'This looks like what caused INC-12, and the team decided afterwards not to do it again.', reasons: ['Resembles INC-12'],
+      precedent: card({ id: 'p2', kind: 'lesson', docRef: 'INC-12', ref: 'INC-12', title: 'Duplicate card charges', statement: 'Never retry a payment without an idempotency key.', rationale: 'Root cause: auto-retry on timeout.' }),
+      deciders: [people[0]],
+      supporting: [{ type: 'conflict', precedent: card({ id: 'p3', ref: 'PAY-1', docRef: undefined, statement: 'No client-side retries for card payments, ever.' }), deciders: [people[1]] }],
+    },
+    { id: 'PAY-41#ADR-009', type: 'related', score: 0.4, state: 'acknowledged', reasons: ['Matches “webhook”'], precedent: card({ id: 'p4', ref: 'ADR-009', docRef: 'ADR-009', title: 'All webhooks must be signed', statement: 'All webhooks must be signed (HMAC).', rationale: undefined }), deciders: [] },
+    { id: 'PAY-41#ADR-011', type: 'related', score: 0.35, state: 'dismissed', resolution: { by: 'x', note: 'Not relevant', at: '2026-12-08T10:00:00.000Z' }, reasons: [], precedent: card({ id: 'p5', ref: 'ADR-011', docRef: 'ADR-011', title: 'Postgres for the ledger', statement: 'Use Postgres over MongoDB for the ledger.' }), deciders: people },
+  ],
+};
+
+async function check(label: string) {
+  const r = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
+  const found = r.violations.map((v) => `${v.impact} ${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
+  expect(found, `axe violations, ${label}`).toEqual([]);
+}
+
+async function mount(data: unknown, fail = false) {
+  invoke.mockReset();
+  if (fail) invoke.mockRejectedValue(new Error('boom'));
+  else invoke.mockResolvedValue(data);
+  render(<main><Panel /></main>);
+  await act(async () => {});
+}
+
+afterEach(() => cleanup());
+
+describe('issue panel accessibility (axe)', () => {
+  it('loading state', async () => {
+    invoke.mockReset();
+    invoke.mockReturnValue(new Promise(() => {}));
+    render(<main><Panel /></main>);
+    await check('loading');
+  });
+
+  it('empty state', async () => {
+    await mount({ issueKey: 'PAY-42', checkedAt: '', alerts: [] });
+    expect(screen.getByText(/No conflicting decisions/)).toBeTruthy();
+    await check('empty');
+  });
+
+  it('error state', async () => {
+    await mount(null, true);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    await check('error');
+  });
+
+  it('alerts, collapsed', async () => {
+    await mount(alerts);
+    expect(screen.getAllByRole('article')).toHaveLength(3);
+    await check('alerts');
+  });
+
+  it('alerts with rationale, reasons and resolved items expanded', async () => {
+    await mount(alerts);
+    for (const b of screen.getAllByText('Show more')) fireEvent.click(b);
+    for (const d of document.querySelectorAll('details')) d.open = true;
+    fireEvent.click(screen.getByText(/Show 1 resolved/));
+    expect(screen.getAllByRole('article')).toHaveLength(4);
+    await check('expanded');
+  });
+
+  it('override form open', async () => {
+    await mount(alerts);
+    fireEvent.click(screen.getAllByText('Override')[0]);
+    expect(screen.getByLabelText('New decision')).toBeTruthy();
+    await check('override form');
+  });
+});
