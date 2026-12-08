@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            static/panel/package-lock.json
+            static/hq/package-lock.json
+
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix static/panel
+          npm ci --prefix static/hq
+
+      - name: Type-check (app, scripts, panel)
+        run: |
+          npm run type-check
+          npm --prefix static/panel run type-check
+
+      - name: Unit tests with coverage (engine, ingestion, ledger, alerts, actions)
+        run: npm run test:coverage
+
+      - name: Eval (seed set)
+        run: npm run eval | tail -5
+
+      - name: Held-out eval
+        run: npm run eval:heldout
+
+      - name: Panel accessibility (axe)
+        run: npm run test:ui
+
+      - name: Build Custom UI
+        run: npm run build:ui
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          echo '### Coverage' >> "$GITHUB_STEP_SUMMARY"
+          node -e "const t=require('./coverage/coverage-summary.json').total;for(const k of ['lines','statements','functions','branches'])console.log('- '+k+': '+t[k].pct+'%')" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage/
+
+  forge-lint:
+    # forge lint needs a login. Add FORGE_EMAIL and FORGE_API_TOKEN as repository secrets to enable it.
+    runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: forge lint
+        if: env.FORGE_EMAIL != '' && env.FORGE_API_TOKEN != ''
+        run: npx --yes @forge/cli@16 lint
+      - name: Skipped
+        if: env.FORGE_EMAIL == '' || env.FORGE_API_TOKEN == ''
+        run: echo "forge lint skipped: FORGE_EMAIL / FORGE_API_TOKEN secrets not set"

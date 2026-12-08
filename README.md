@@ -1,10 +1,32 @@
 # Precedent
 
+[![CI](https://github.com/jemimamanwana/precedent/actions/workflows/ci.yml/badge.svg)](https://github.com/jemimamanwana/precedent/actions/workflows/ci.yml)
+![Core coverage](https://img.shields.io/badge/core%20coverage-98.8%25%20lines-brightgreen)
+![Runs on Atlassian](https://img.shields.io/badge/Runs%20on%20Atlassian-eligible-0052CC)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **Your team's institutional memory.** Precedent reads the decisions and incident lessons already written in Confluence and Jira, keeps them in a Decision Ledger, and warns on a Jira work item when the work conflicts with a past decision or looks like a past incident: with the evidence, who decided, and when.
 
 Built on Forge for Codegeist 2026. Runs on Atlassian: no external egress.
 
 > Work in progress. Tier 1 (ingestion, ledger, engine, issue panel) is in; the Rovo agent and MCP tools are deployed and being tested; Teamwork Graph enrichment and the Confluence macro are next.
+
+## For judges
+
+| Criterion | What to look at | Where |
+|---|---|---|
+| **Technical implementation** | Ingestion of Confluence decision macros, ADRs, postmortems and Jira threads; BM25 + signals engine; rule-based conflict classifier; idempotent ledger on custom entities; five actions shared by the agent and MCP | `src/ingest/`, `src/engine/`, `src/ledger/`, `src/actions/core.ts`; [Claims → code → test](#claims--code--test) |
+| | Numbers, not adjectives: seed eval, held-out eval, coverage, real timings from the dev site | [Eval](#eval), [Held-out eval](#held-out-eval), [Run live](#run-live), CI summary |
+| **Design** | One card per past decision: a plain-English verdict first, evidence under "Why this matched", the rationale behind "Show more", Override as the primary action; loading, empty and error states; light/dark through `@atlaskit/tokens`; axe-checked | Jira issue → **Precedent** panel; `static/panel/src/Panel.tsx`; [Accessibility](#accessibility) |
+| **Impact** | The demo catches a repeat of a duplicate-charge incident while the ticket is being written, not after the release | Demo issue "Add automatic retry for failed card payments on timeout" (`npm run seed`) |
+| **Innovation** | Decision *governance*: conflict classification against what a decision rules out, supersession chains, one-click override that records the new decision; the same memory in the IDE through MCP | `src/engine/classify.ts`, `src/alerts/service.ts`, [docs/mcp.md](docs/mcp.md) |
+| **Presentation** | Script and video (in progress) | §8 of `CLAUDE.md` |
+| Bonus: **Best Agents** | `rovo:agent` "Precedent" + 5 reusable `action` modules with typed inputs | `manifest.yml`, `resources/agent/prompt.txt`, `src/actions/` |
+| Bonus: **Best app with Atlassian MCP** | `rovo:mcp` exposing the same 5 actions | `manifest.yml` (`precedent-mcp`), [docs/mcp.md](docs/mcp.md) |
+| Bonus: **Teamwork Graph** | Enrichment layer for who-knows and goals; the ledger answers without it | Tier 3, in progress |
+| Bonus: **Marketplace** | Listing and review ticket | in progress |
+
+**Try it in 3 minutes:** install from the share link, run `npm run seed` against the test site, click **Rescan** in Jira settings → Apps → Precedent settings, then create an issue titled *Add automatic retry for failed card payments on timeout* in project PAY and open the Precedent panel.
 
 ## How it decides
 
@@ -52,17 +74,77 @@ Precision 100%, recall 100% on this set. How we got there, honestly: the first r
 
 The same numbers are asserted in `test/engine.test.ts`, so a change that regresses them fails CI.
 
+### Held-out eval
+
+Because the seed eval doubles as the tuning set, there's a second set: 10 work items written by someone who didn't tune the engine, kept in [`eval/heldout/`](eval/heldout/) and scored by `npm run eval:heldout`. The engine and thresholds were frozen before the cases were written, and failures are reported here as they are, not tuned away.
+
+| Set | Result |
+|---|---|
+| Held-out, should alert | _pending: cases being written_ |
+| Held-out, should NOT alert | _pending_ |
+
+## Run live
+
+Measured on the dev site from the app's own logs (`npm run timings`): every handler logs its duration, and "create → alert" runs from Jira's `created` timestamp on the issue to the moment Precedent has stored the alerts, trigger delivery included.
+
+| Step | Median (n, range) | How it's measured |
+|---|---|---|
+| Issue created → alert stored | **6.0 s** (n=2, 4.5–6.0 s) | Jira `created` → Precedent's log line, PAY-41 and PAY-42, 7 Dec 2026 |
+| Override with new decision | _pending_ | resolver: record the decision, supersede, re-check, reload the panel |
+| Rescan, whole site (13 pages, 42 issues) | _pending_ | queue consumer, start → index rebuilt |
+| Rovo answer, "Why don't we retry payments?" | _pending_ | stopwatch, question sent → answer with sources; action's own share from the logs |
+| MCP `tools/list` from Claude Code | _pending_ | stopwatch / client log |
+| MCP `tools/call search-decisions` | _pending_ | stopwatch / client log; action's own share from the logs |
+
+## Claims → code → test
+
+| Claim | Code | Test |
+|---|---|---|
+| Decisions come from decision macros, ADR pages, postmortems, prose and Jira threads | `src/ingest/confluence.ts`, `src/ingest/jira.ts`, `src/ingest/patterns.ts` | `test/confluence.test.ts`, `test/jira.test.ts`, `test/adf-patterns.test.ts` |
+| Decision dates come from the content, never page `createdAt` | `src/ingest/confluence.ts`, `resolveDocDates` in `src/ledger/ingest.ts` | "uses the ADR title … and the content date, not page createdAt"; "document dates" |
+| Ingestion is idempotent: a re-run writes nothing | `src/ingest/candidate.ts` (content hash), `src/ledger/ingest.ts` | "creates once, then a full re-run writes nothing"; "a second rescan writes nothing" |
+| Conflicts are classified against what a decision rules out, and component words alone never make a conflict | `src/engine/classify.ts` | "conflict classifier" suite |
+| One card per document; an incident and the decision from its thread are one card | `merge` in `src/engine/engine.ts` | "shows INC-12 as one card …" |
+| Superseded decisions and decisions recorded on the same issue never alert | `src/engine/engine.ts` | "never alerts on superseded decisions"; "never alerts an issue against decisions recorded on that same issue" |
+| Override records a new decision and retires the old one, and it doesn't resurface | `overrideAlert` in `src/alerts/service.ts` | "override with new decision" suite; "overriding the merged INC-12 card …" |
+| 10/10 caught, 0/10 false positives, 0 spurious on the seed set | `scripts/eval.ts` | "catches 10/10 should-alert items with 0 false positives and no spurious alerts" |
+| The panel and `check-precedent` give the same answer | `src/actions/core.ts` | "checks an issue by key, and gives the same answer as the panel" |
+| No answer includes a source the caller can't open; checks fail closed | `src/forge/asUser.ts`, `rank` in `src/actions/core.ts` | "never returns what the caller cannot see"; "fails closed: an error or an unknown source kind hides the precedent" |
+| The caller comes from the Forge context, never from the payload | `src/actions/forge.ts`, `issueKeyOf` in `src/index.ts` | "takes the caller from the Forge context and ignores any accountId in the payload"; "rejects actions on an alert that belongs to another issue" |
+| "No recorded decision" instead of a guess | `src/actions/core.ts`, `resources/agent/prompt.txt` | "says plainly when nothing is recorded"; "says when there is no recorded decision" |
+| who-knows works from the ledger alone | `whoKnows` in `src/actions/core.ts` | "ranks people from the ledger alone, with evidence" |
+| The panel has no axe violations in any state | `static/panel/src/Panel.tsx` | `static/panel/test/panel.a11y.test.tsx` |
+
+## Security
+
+- **Runs on Atlassian.** No `external` egress in the manifest, no remote back end; `forge eligibility` reports the app eligible. Product calls go through `requestJira` / `requestConfluence`.
+- **The caller comes from the Forge context.** The panel takes the issue from the module context (`context.extension.issue`), never from the request payload, so a page can't act on another issue. Actions take the user's accountId from the invocation context; an `accountId` in the inputs, which the model fills in, is ignored. Admin-only resolvers check the calling module.
+- **Answers are filtered as the person asking.** The ledger is built as the app, so before anything is shown, in the panel, the agent or MCP, each source page or issue is fetched *as the user* (`api.asUser()`), once per source per call. An error hides the precedent (fail closed).
+- **Writes are explicit.** `record-decision` is the only action that writes, and it's declared with `actionVerb: CREATE`. Per the Forge docs, agents run by Jira Automation don't invoke CREATE, UPDATE, DELETE or TRIGGER actions, so an automation can't record decisions on someone's behalf. The agent prompt also makes the agent restate the decision and confirm with the person before calling it. For the IDE, a site admin can leave `record-decision` switched off in Connected apps and expose only the read tools.
+- **Inputs are untrusted.** Every action validates its inputs (issue-key format, minimum statement length, known documents for `supersedes`) and returns a plain sentence on bad input. Unexpected errors are logged and reported without internals. Logs carry durations and issue keys, never what someone typed.
+- **No secrets in code.** The seed and timing scripts read a gitignored `.env`; the app itself needs no secrets.
+
+## Accessibility
+
+`npm run test:ui` runs axe-core against the issue panel in every state a person can reach: loading, empty, error, alerts, everything expanded, and the override form. There are 0 violations. The first run caught a real bug (an `aria-label` on a plain `div` in the loading state) that is now fixed. jsdom has no layout, so colour contrast isn't checked here; colours come from `@atlaskit/tokens`, in light and dark. Cards are `article`s labelled with type and title, the summary is a live `status` region, errors use `role="alert"`, and expandable parts are real buttons with `aria-expanded` or native `<details>`.
+
 ## Development
 
 ```sh
 npm install
-npm test             # 131 tests: extractors, ledger, engine, alerts, eval
+npm test             # 138 tests: extractors, ledger, engine, alerts, actions, Forge adapters, eval
+npm run test:coverage  # + coverage; CI fails below 95% lines on the core
+npm run test:ui      # axe accessibility checks on the panel
 npm run eval         # per-item eval table
+npm run eval:heldout # held-out set (totals only; --verbose for the table)
+npm run timings      # real timings from the dev site's logs (read-only; --create files a demo issue)
 npm run build:ui     # Custom UI bundles (static/panel, static/hq)
 bash scripts/dev/forge-env.sh deploy -e development   # Forge CLI with credentials from .env
 npm run seed         # Kopano Pay demo data on your dev site (idempotent; see .env.example)
 ```
 
+Coverage: 98.8% of lines in the platform-free core (`src/engine`, `src/ingest`, `src/ledger`, `src/alerts`, `src/shared`, `src/actions/core.ts`), 77% overall. The thin Forge layer (`src/index.ts`, `src/forge/`) is tested for its security behaviour and otherwise exercised on the dev site.
+
 ## License
 
-TBD.
+[MIT](LICENSE)

@@ -27,8 +27,12 @@ const contextIssue = (payload: any): string | undefined => {
  * anything else is logged and reported without internals.
  */
 async function run(name: string, fn: () => Promise<unknown>) {
+  const t0 = Date.now();
   try {
-    return await fn();
+    const out = await fn();
+    // Duration only, never inputs or results: they can carry what the user typed.
+    console.log(`action ${name}`, `ms=${Date.now() - t0}`);
+    return out;
   } catch (e) {
     if (e instanceof ActionError) return { error: e.message };
     console.error(`${name} failed`, e);

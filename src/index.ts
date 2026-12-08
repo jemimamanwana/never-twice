@@ -40,12 +40,13 @@ export async function onJiraEvent(event: any) {
   if (isSelf(event)) return;
   const key: string | undefined = event?.issue?.key;
   if (!key) return;
+  const t0 = Date.now();
   const client = forgeClient();
   // Ingest first (a comment may record a decision), then check the issue against the ledger.
   const r = await withIndexing((store) => ingestJiraIssue(client, store, key));
   const alerts = await checkIssue(key, client);
   const open = alerts?.filter((a) => a.state === 'open').map((a) => `${a.type}:${a.id.split('#')[1]}`) ?? [];
-  console.log(`jira ${event.eventType} ${key}`, JSON.stringify(r), `alerts=[${open.join(', ')}]`);
+  console.log(`jira ${event.eventType} ${key}`, JSON.stringify(r), `alerts=[${open.join(', ')}]`, `ms=${Date.now() - t0}`);
 }
 
 export async function onConfluenceEvent(event: any) {
@@ -69,7 +70,7 @@ async function runRescan(trigger: RescanStatus['trigger']) {
     // any postings lost to concurrent trigger updates.
     const indexed = await rebuildIndex();
     await setStatus({ state: 'done', trigger, startedAt, finishedAt: new Date().toISOString(), totals, indexed });
-    console.log('rescan done', JSON.stringify(totals), `indexed=${indexed}`);
+    console.log('rescan done', JSON.stringify(totals), `indexed=${indexed}`, `ms=${Date.now() - Date.parse(startedAt)}`);
   } catch (e) {
     await setStatus({ state: 'failed', trigger, startedAt, finishedAt: new Date().toISOString(), error: String(e) });
     throw e;
@@ -189,6 +190,7 @@ resolver.define('overrideAlert', async (req) => {
   const issue = await userCanSee(key);
   const { group, statement, rationale } = (req.payload ?? {}) as { group?: string; statement?: string; rationale?: string };
   if (!group || typeof statement !== 'string') throw new Error('Write the new decision first');
+  const t0 = Date.now();
   const me = await api.asUser().requestJira(route`/rest/api/3/myself`);
   const displayName = me.ok ? (await me.json()).displayName : undefined;
   const site = await forgeClient().siteUrl();
@@ -201,7 +203,9 @@ resolver.define('overrideAlert', async (req) => {
       { accountId: req.context.accountId ?? 'unknown', displayName },
     ),
   );
-  return panelData(key);
+  const data = await panelData(key);
+  console.log(`override ${key} ${group}`, `ms=${Date.now() - t0}`);
+  return data;
 });
 
 resolver.define('getLedgerStats', async () => {

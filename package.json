@@ -11,7 +11,11 @@
     "test": "jest",
     "build:ui": "npm --prefix static/hq run build && npm --prefix static/panel run build",
     "predeploy": "npm run build:ui",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx scripts/eval.ts",
+    "test:coverage": "jest --coverage",
+    "test:ui": "npm --prefix static/panel test",
+    "eval:heldout": "tsx scripts/eval-heldout.ts",
+    "timings": "tsx scripts/dev/timings.ts"
   },
   "devDependencies": {
     "@types/jest": "^29.5.14",
