@@ -32,7 +32,7 @@ export function buildCandidate(b: Build): Candidate {
   const relatedIssueKeys = [...new Set([...(b.relatedIssueKeys ?? []), ...issueKeys(`${b.statement} ${b.rationale ?? ''}`)])];
   // Hash only what changes the meaning of the record, so cosmetic edits elsewhere don't rewrite it.
   const contentHash = sha(
-    JSON.stringify([b.kind, b.statement, b.rationale ?? '', b.status ?? '', b.decidedAt, b.decidedBy, b.deciderNames, b.supersedesRef ?? null, b.scope]),
+    JSON.stringify([b.kind, b.statement, b.rationale ?? '', b.status ?? '', b.decidedAt, b.decidedBy, b.deciderNames, b.supersedesRef ?? null, b.scope, b.docRef ?? '']),
   );
   return {
     kind: b.kind,
@@ -46,6 +46,7 @@ export function buildCandidate(b: Build): Candidate {
     decidedBy: b.decidedBy,
     deciderNames: b.deciderNames,
     decidedAt: b.decidedAt,
+    ...(b.dateInferred ? { dateInferred: true as const } : {}),
     supersedesRef: b.supersedesRef,
     docRef: b.docRef,
     relatedIssueKeys,

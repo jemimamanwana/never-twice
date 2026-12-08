@@ -17,9 +17,9 @@ Retrieval is deterministic and explainable, inside Forge. No LLM calls.
    - **conflict**: the precedent prohibits something ("do not", "never", "not", "removed", …) or restricts it ("SMS only for OTPs"), and the work item proposes it without complying wording near it ("remove", "reject", "instead of", "no card data").
    - **repeat-incident**: a lesson from an incident that the work item closely resembles.
    - **related**: everything else above the threshold.
-5. **Every alert has reasons**, e.g. *Matches "retry" + "automatic" + "timeout"*, *Proposes what ADR-007 rules out*, *Same component: payments-gateway*, *Decided by Thandi Mokoena and Kagiso Dube, 14 Mar 2026*.
+5. **Every alert explains itself**: a one-sentence verdict (*This work goes against ADR-007, a decision the team already made.*), the reasons (*Proposes what ADR-007 rules out: "automatically" + "client" + "timeout" + "retry"*, *Same component: payments-gateway*), and who decided and when (*Thandi Mokoena and Kagiso Dube, 14 Mar 2026*).
 
-One alert per document (an ADR with three statements is one alert). Superseded decisions and decisions recorded on the same issue never alert. Thresholds are editable on the admin page (Jira settings → Apps → Precedent settings).
+One alert per document (an ADR with three statements is one alert). An incident is one document too: the decision taken in its Jira thread ("No client-side retries for card payments, ever.") rides on the INC-12 card as supporting evidence instead of raising a second alert. Dates come from the content: a Jira incident filed or migrated after the fact takes the date on its postmortem's `Date:` line. Superseded decisions and decisions recorded on the same issue never alert. Thresholds are editable on the admin page (Jira settings → Apps → Precedent settings).
 
 ## Eval
 
@@ -30,7 +30,7 @@ One alert per document (an ADR with three statements is one alert). Superseded d
 | Demo issues (retry on timeout, unsigned webhooks, dashboard colours) | all 3 behave as scripted: conflict ADR-007 + repeat INC-12; conflict ADR-009; no alert |
 | Should alert (3 seed issues + 7 new proposals against seed decisions) | **10 / 10 caught**, each with the expected decision and alert type |
 | Should NOT alert (7 seed issues + 3 new items sharing vocabulary, e.g. "primary button", "checkout typo") | **0 / 10 false positives** |
-| All alerts raised across the 23 items | 18, **0 spurious** |
+| All alerts raised across the 23 items | 17, **0 spurious** |
 
 Precision 100%, recall 100% on this set. How we got there, honestly: the first run caught 8/10 with no false positives. The two misses led to three general fixes, not per-case tuning: a conflict is scored against the clause that rules something out (a two-sentence ADR diluted "Never use floats for money"); a complying verb must be near the word it acts on ("block risky cards" doesn't comply with "don't call partners synchronously"); and component names count as scope, not as content words. The eval set was written by the same team that tuned the engine, so treat it as a regression suite rather than a benchmark.
 
@@ -40,7 +40,7 @@ The same numbers are asserted in `test/engine.test.ts`, so a change that regress
 
 ```sh
 npm install
-npm test             # 112 tests: extractors, ledger, engine, alerts, eval
+npm test             # 118 tests: extractors, ledger, engine, alerts, eval
 npm run eval         # per-item eval table
 npm run build:ui     # Custom UI bundles (static/panel, static/hq)
 bash scripts/dev/forge-env.sh deploy -e development   # Forge CLI with credentials from .env

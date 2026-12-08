@@ -3,22 +3,30 @@ import { useCallback, useEffect, useState } from 'react';
 
 type AlertType = 'conflict' | 'repeat-incident' | 'related';
 type AlertState = 'open' | 'acknowledged' | 'overridden' | 'dismissed';
+type Person = { name: string; avatarUrl?: string };
+type Card = {
+  id: string; kind: 'decision' | 'lesson' | 'constraint'; status: string; title: string; statement: string;
+  rationale?: string; docRef?: string; ref?: string; decidedAt: string;
+  source: { type: string; url: string; title: string; label?: string };
+};
 type PanelAlert = {
   id: string;
   type: AlertType;
   score: number;
+  verdict?: string;
   reasons: string[];
   state: AlertState;
   resolution?: { by: string; note: string; at: string };
-  precedent: {
-    id: string; kind: 'decision' | 'lesson' | 'constraint'; status: string; title: string; statement: string;
-    rationale?: string; docRef?: string; decidedAt: string; source: { type: string; url: string; title: string };
-  };
-  deciders: { name: string; avatarUrl?: string }[];
+  precedent: Card;
+  deciders: Person[];
+  supporting?: { type: AlertType; precedent: Card; deciders: Person[] }[];
 };
 type PanelData = { issueKey: string; checkedAt: string; alerts: PanelAlert[] };
 
 const TYPE_LABEL: Record<AlertType, string> = { conflict: 'Conflict', 'repeat-incident': 'Repeat incident', related: 'Related' };
+const COUNT_LABEL: Record<AlertType, [string, string]> = {
+  conflict: ['conflict', 'conflicts'], 'repeat-incident': ['repeat incident', 'repeat incidents'], related: ['related decision', 'related decisions'],
+};
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const date = (iso: string) => {
   const d = new Date(iso);
@@ -26,11 +34,10 @@ const date = (iso: string) => {
 };
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 const groupOf = (a: PanelAlert) => a.id.slice(a.id.indexOf('#') + 1);
-const sourceLabel = (a: PanelAlert) => {
-  const p = a.precedent;
-  if (p.docRef && p.source.title.startsWith(p.docRef)) return p.source.title;
-  return p.docRef ? `${p.docRef} · ${p.source.title}` : p.source.title;
-};
+const sourceLabel = (p: Card) => p.source.label ?? (p.docRef && !p.source.title.includes(p.docRef) ? `${p.docRef} · ${p.source.title}` : p.source.title);
+const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+/** Deciders and date are on the card already; alerts stored by older versions still carry them as reasons. */
+const visibleReasons = (rs: string[]) => rs.filter((r) => !/^(Decided|Learned)\b/.test(r));
 
 /** Same-site links open without the external-link prompt when they're relative. */
 function openSource(url: string) {
@@ -42,15 +49,15 @@ function openSource(url: string) {
   }
 }
 
-function Deciders({ a }: { a: PanelAlert }) {
-  const verb = a.precedent.kind === 'lesson' ? 'Learned' : 'Decided';
-  const names = a.deciders.map((d) => d.name);
+function Deciders({ p, people }: { p: Card; people: Person[] }) {
+  const verb = p.kind === 'lesson' ? 'Learned' : 'Decided';
+  const names = people.map((d) => d.name);
   const who = names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(' and ');
   return (
     <span className="people">
-      {a.deciders.length ? (
+      {people.length ? (
         <span className="avatars" aria-hidden>
-          {a.deciders.slice(0, 3).map((d) => (
+          {people.slice(0, 3).map((d) => (
             <span className="avatar" key={d.name} title={d.name}>
               {d.avatarUrl ? <img src={d.avatarUrl} alt="" /> : initials(d.name)}
             </span>
@@ -60,51 +67,86 @@ function Deciders({ a }: { a: PanelAlert }) {
       <span>
         {verb}
         {who ? ` by ${who}` : ''}
-        {date(a.precedent.decidedAt) ? `, ${date(a.precedent.decidedAt)}` : ''}
+        {date(p.decidedAt) ? `, ${date(p.decidedAt)}` : ''}
       </span>
     </span>
   );
 }
 
 type Busy = string | null;
+type Act = (fn: string, payload: Record<string, unknown>) => Promise<boolean>;
 
-function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: (fn: string, payload: Record<string, unknown>) => Promise<boolean> }) {
+function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: Act }) {
   const [overriding, setOverriding] = useState(false);
+  const [more, setMore] = useState(false);
   const [statement, setStatement] = useState('');
   const [rationale, setRationale] = useState('');
   const resolved = a.state === 'dismissed' || a.state === 'overridden';
   const disabled = busy !== null;
   const group = groupOf(a);
-  const doc = a.precedent.docRef ?? 'the earlier decision';
+  const p = a.precedent;
+  const doc = p.ref ?? p.docRef ?? 'the earlier decision';
+  const reasons = visibleReasons(a.reasons);
+  const supporting = a.supporting ?? [];
 
   const submitOverride = async () => {
     if (await act('overrideAlert', { group, statement, rationale })) setOverriding(false);
   };
 
   return (
-    <article className={`card ${a.type}${resolved ? ' resolved' : ''}`} aria-label={`${TYPE_LABEL[a.type]}: ${a.precedent.title}`}>
+    <article className={`card ${a.type}${resolved ? ' resolved' : ''}`} aria-label={`${TYPE_LABEL[a.type]}: ${p.title}`}>
       <div className="head">
         <span className={`lozenge ${a.type}`}>{TYPE_LABEL[a.type]}</span>
         {a.state !== 'open' ? <span className="lozenge state">{a.state}</span> : null}
-        <span className="source">{sourceLabel(a)}</span>
+        <span className="source">{sourceLabel(p)}</span>
       </div>
-      <p className="title">{a.precedent.title}</p>
-      {a.precedent.statement !== a.precedent.title ? <p className="statement">{a.precedent.statement}</p> : null}
-      {a.precedent.rationale ? <p className="rationale">Why: {a.precedent.rationale}</p> : null}
-      {!resolved ? (
-        <ul className="reasons" aria-label="Why this matched">
-          {a.reasons.map((r) => <li key={r}>{r}</li>)}
-        </ul>
+      {a.verdict && !resolved ? <p className="verdict">{a.verdict}</p> : null}
+      <p className="title">{p.title}</p>
+      {p.statement !== p.title ? <p className="statement">{p.statement}</p> : null}
+
+      {supporting.map((s) => (
+        <div className="supporting" key={s.precedent.id}>
+          <span className="supporting-label">{s.type === 'conflict' ? 'Decided afterwards' : TYPE_LABEL[s.type]}</span>
+          <p className="statement">{s.precedent.statement}</p>
+          <span className="supporting-meta">
+            <Deciders p={s.precedent} people={s.deciders} />
+            <button className="link" onClick={() => openSource(s.precedent.source.url)}>
+              {s.precedent.ref ?? 'Source'} ↗
+            </button>
+          </span>
+        </div>
+      ))}
+
+      {p.rationale ? (
+        more ? (
+          <p className="rationale">
+            {p.rationale.startsWith('Root cause') ? '' : 'Why: '}
+            {p.rationale}{' '}
+            <button className="link" onClick={() => setMore(false)} aria-expanded>Show less</button>
+          </p>
+        ) : (
+          <button className="link more" onClick={() => setMore(true)} aria-expanded={false}>Show more</button>
+        )
       ) : null}
+
+      {!resolved && reasons.length ? (
+        <details className="why">
+          <summary>Why this matched</summary>
+          <ul className="reasons">
+            {reasons.map((r) => <li key={r}>{r}</li>)}
+          </ul>
+        </details>
+      ) : null}
+
       <div className="meta">
-        <Deciders a={a} />
-        <button className="link" onClick={() => openSource(a.precedent.source.url)}>
+        <Deciders p={p} people={a.deciders} />
+        <button className="link" onClick={() => openSource(p.source.url)}>
           Open source ↗
         </button>
       </div>
 
-      {a.state === 'overridden' && a.resolution ? <p className="hint" style={{ marginTop: 8 }}>New decision: {a.resolution.note}</p> : null}
-      {a.state === 'dismissed' && a.resolution?.note ? <p className="hint" style={{ marginTop: 8 }}>Dismissed: {a.resolution.note}</p> : null}
+      {a.state === 'overridden' && a.resolution ? <p className="hint note">New decision: {a.resolution.note}</p> : null}
+      {a.state === 'dismissed' && a.resolution?.note ? <p className="hint note">Dismissed: {a.resolution.note}</p> : null}
 
       {overriding ? (
         <div className="form">
@@ -117,7 +159,7 @@ function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: (fn: stri
             <textarea value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="What changed since the earlier decision" maxLength={2000} />
           </label>
           <p className="hint">This records a new decision on this issue and marks {doc} as superseded.</p>
-          <div className="actions" style={{ marginTop: 0 }}>
+          <div className="actions">
             <button className="btn primary" disabled={disabled || statement.trim().length < 10} onClick={submitOverride}>
               {busy === `override:${group}` ? 'Saving…' : 'Record decision'}
             </button>
@@ -132,18 +174,30 @@ function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: (fn: stri
             </button>
           ) : null}
           {!resolved ? (
-            <>
-              <button className="btn" disabled={disabled} onClick={() => setOverriding(true)}>Override with new decision</button>
-              <button className="btn subtle" disabled={disabled} onClick={() => act('setAlertState', { group, state: 'dismissed', note: 'Not relevant' })}>Dismiss (not relevant)</button>
-            </>
+            <button className="btn primary" disabled={disabled} onClick={() => setOverriding(true)}>Override</button>
+          ) : null}
+          {!resolved ? (
+            <button className="link subtle-link" disabled={disabled} onClick={() => act('setAlertState', { group, state: 'dismissed', note: 'Not relevant' })}>
+              Dismiss
+            </button>
           ) : null}
           {a.state === 'dismissed' || a.state === 'acknowledged' ? (
-            <button className="btn subtle" disabled={disabled} onClick={() => act('setAlertState', { group, state: 'open' })}>Undo</button>
+            <button className="link subtle-link" disabled={disabled} onClick={() => act('setAlertState', { group, state: 'open' })}>Undo</button>
           ) : null}
         </div>
       )}
     </article>
   );
+}
+
+/** "2 past decisions to look at: 1 conflict and 1 repeat incident." Counted by type, never lumped together. */
+function summaryOf(open: PanelAlert[]) {
+  const order: AlertType[] = ['conflict', 'repeat-incident', 'related'];
+  const parts = order
+    .map((t) => [t, open.filter((a) => a.type === t).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([t, n]) => `${n} ${COUNT_LABEL[t][n === 1 ? 0 : 1]}`);
+  return { head: `${open.length} past ${open.length === 1 ? 'decision' : 'decisions'}`, tail: listJoin(parts) };
 }
 
 export function Panel() {
@@ -196,7 +250,7 @@ export function Panel() {
   const active = data.alerts.filter((a) => a.state === 'open' || a.state === 'acknowledged');
   const resolved = data.alerts.filter((a) => a.state === 'dismissed' || a.state === 'overridden');
   const open = active.filter((a) => a.state === 'open');
-  const conflicts = open.filter((a) => a.type !== 'related').length;
+  const sum = summaryOf(open);
 
   return (
     <div className="wrap">
@@ -205,8 +259,7 @@ export function Panel() {
         <p className="summary" role="status">
           {open.length ? (
             <>
-              <strong>{open.length} past {open.length === 1 ? 'decision' : 'decisions'}</strong> to look at
-              {conflicts ? `, ${conflicts} in conflict with this work` : ''}.
+              <strong>{sum.head}</strong> to look at: {sum.tail}.
             </>
           ) : (
             <>All precedents for this work item are acknowledged.</>

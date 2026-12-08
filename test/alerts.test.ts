@@ -99,3 +99,15 @@ describe('override with new decision', () => {
     await expect(setState(alerts, 'PAY-41', 'PAY-41#ADR-007', 'acknowledged', 'a')).rejects.toThrow(/overridden/);
   });
 });
+
+it('overriding the merged INC-12 card also retires the decision from its thread', async () => {
+  const { alerts, check, ledger } = await setup();
+  const first = await check();
+  const inc = first.find((a) => a.id === 'PAY-41#INC-12')!;
+  expect(inc.supporting).toHaveLength(1);
+  const thread = (await ledger.get(inc.supporting![0].precedentId))!;
+  expect(thread.statement).toBe('No client-side retries for card payments, ever.');
+  await overrideAlert({ alerts, ledger }, issue, inc.id, { statement: 'Retries are allowed only server-side with idempotency keys.' }, { accountId: 'a' });
+  expect((await ledger.get(thread.id))!.status).toBe('superseded');
+  expect((await ledger.get(inc.precedentId))!.status).toBe('superseded');
+});

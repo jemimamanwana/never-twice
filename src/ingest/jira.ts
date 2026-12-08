@@ -65,8 +65,9 @@ export function extractJiraIssue(issue: JiraIssueInput, comments: JiraCommentInp
           kind: hit.kind, title: shortTitle(statement), statement,
           confidence: hit.kind === 'decision' ? 0.7 : hit.confidence,
           scope, decidedAt: c.created, decidedBy, deciderNames,
-          // A comment citing "ADR-011" is not part of ADR-011 (the ref still lands in tags).
-          docRef: lesson ? incidentRef : undefined,
+          // A comment citing "ADR-011" is not part of ADR-011 (the ref still lands in tags), but a comment
+          // on the incident's own issue is part of the incident: one document, one alert.
+          docRef: incident ? incidentRef : undefined, dateInferred: true,
           sourceKey, fragment: `c${c.id}.${sentenceFragment(s)}`, sourceType: 'jira-comment',
           url: `${issue.url}?focusedCommentId=${c.id}`, sourceTitle: `${issue.key}: ${issue.summary}`,
           excerpt: b.text, relatedIssueKeys: [issue.key], extraTags: issue.labels,
@@ -81,7 +82,7 @@ export function extractJiraIssue(issue: JiraIssueInput, comments: JiraCommentInp
     const rationale = rootCauses.length ? `Root cause: ${rootCauses.join(' ')}` : undefined;
     out.push(buildCandidate({
       kind: 'lesson', title: statement, statement, rationale, confidence: 0.6,
-      scope, decidedAt: issue.resolved ?? issue.created,
+      scope, decidedAt: issue.resolved ?? issue.created, dateInferred: true,
       decidedBy: issue.assignee ? [issue.assignee.accountId] : [],
       deciderNames: issue.assignee ? [issue.assignee.displayName] : [],
       docRef: incidentRef, sourceKey, fragment: 'incident', sourceType: 'jira-issue', url: issue.url,

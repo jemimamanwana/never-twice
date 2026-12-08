@@ -6,13 +6,13 @@ import { tokenize } from '../shared/text';
 import type { Candidate, Precedent } from '../shared/types';
 import type { LedgerStore } from './store';
 
-export type IngestResult = { created: number; updated: number; unchanged: number; removed: number; superseded: number };
+export type IngestResult = { created: number; updated: number; unchanged: number; removed: number; superseded: number; redated: number };
 
 /** Deterministic id from the fragment key, so concurrent ingests of the same source converge. */
 export const precedentId = (sourceFragmentId: string) => 'p_' + sha(sourceFragmentId, 20);
 
 export async function upsertSource(store: LedgerStore, sourceKey: string, candidates: Candidate[], now = new Date().toISOString()): Promise<IngestResult> {
-  const res: IngestResult = { created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0 };
+  const res: IngestResult = { created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, redated: 0 };
   const existing = new Map((await store.listBySource(sourceKey)).map((p) => [p.source.id, p]));
   const written: Precedent[] = [];
   const keep = new Set<string>();
@@ -48,7 +48,28 @@ export async function upsertSource(store: LedgerStore, sourceKey: string, candid
   }
 
   res.superseded += await resolveSupersessions(store, written, now);
+  res.redated += await resolveDocDates(store, written, now);
   return res;
+}
+
+/**
+ * A precedent dated from a timestamp takes the content date of its document instead: the PAY-1
+ * incident issue was filed (or seeded, or migrated) long after the 2 Mar outage its postmortem's
+ * "Date:" line records. Runs whenever either side is (re)ingested, so order doesn't matter.
+ */
+export async function resolveDocDates(store: LedgerStore, justWritten: Precedent[], now: string): Promise<number> {
+  let changed = 0;
+  for (const ref of new Set(justWritten.map((p) => p.docRef).filter((r): r is string => !!r))) {
+    const docs = await store.listByDocRef(ref);
+    const date = docs.filter((p) => !p.dateInferred).map((p) => p.decidedAt).sort()[0];
+    if (!date) continue;
+    for (const p of docs) {
+      if (!p.dateInferred || p.decidedAt === date) continue;
+      await store.put({ ...p, decidedAt: date, updatedAt: now });
+      changed++;
+    }
+  }
+  return changed;
 }
 
 const overlap = (a: string, b: string) => {
