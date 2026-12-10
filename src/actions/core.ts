@@ -10,6 +10,7 @@ import { buildCandidate, sha } from '../ingest/candidate';
 import { workItemFromApi } from '../ingest/api';
 import { precedentId } from '../ledger/ingest';
 import { sourceKeyOf, type LedgerStore } from '../ledger/store';
+import type { AdrResult } from '../adr/publish';
 import { NO_TWG, issueAri, pageAri, type Twg, type TwgGoal, type TwgTarget } from '../twg/enrich';
 import { docRefs, shortTitle, tokenize } from '../shared/text';
 import type { Precedent, PrecedentStatus } from '../shared/types';
@@ -197,7 +198,11 @@ async function resolveSupersedes(value: string, ledger: LedgerStore): Promise<Pr
  */
 export async function recordDecision(
   input: { title?: unknown; statement?: unknown; rationale?: unknown; issueKey?: unknown; supersedes?: unknown },
-  deps: Pick<ActionDeps, 'ledger' | 'getIssue'> & { siteUrl: string },
+  deps: Pick<ActionDeps, 'ledger' | 'getIssue'> & {
+    siteUrl: string;
+    /** Writes the ADR page and re-points the entry at it. Optional; a failure never loses the decision. */
+    publish?: (d: { decision: Precedent; superseded: Precedent[]; issue?: { key: string; url: string; summary: string }; deciderName?: string }) => Promise<AdrResult>;
+  },
   actor: Actor, now = new Date().toISOString(),
 ) {
   const statement = clean(input.statement, 1000);
@@ -232,12 +237,18 @@ export async function recordDecision(
   const decision: Precedent = { ...c, id: precedentId(c.source.id), status: 'active', ...(olds[0] ? { supersedes: olds[0].id } : {}), createdAt: now, updatedAt: now };
   await deps.ledger.put(decision);
   for (const o of olds) await deps.ledger.put({ ...o, status: 'superseded', updatedAt: now });
+  const adr = deps.publish
+    ? await deps.publish({ decision, superseded: olds, ...(issue ? { issue: { key, url: issue.url, summary: issue.summary } } : {}), deciderName: actor.displayName })
+    : undefined;
+  const recorded = adr?.ok ? adr.decision : decision;
+  const page = adr?.ok ? ` The ADR page is ${adr.ref}: ${adr.url}` : adr ? ` (${adr.reason})` : '';
   return {
-    recorded: cite(decision),
+    recorded: cite(recorded),
     ...(olds.length ? { superseded: olds.map(cite) } : {}),
-    message: olds.length
+    ...(adr?.ok ? { adrPage: { ref: adr.ref, title: adr.title, url: adr.url } } : {}),
+    message: (olds.length
       ? `Recorded. ${refOf(olds[0])} is now marked superseded, and new work is checked against this decision.`
-      : 'Recorded. New work is checked against this decision from now on.',
+      : 'Recorded. New work is checked against this decision from now on.') + page,
   };
 }
 

@@ -22,7 +22,7 @@ type PanelAlert = {
   goals?: { name: string; url?: string }[];
   supporting?: { type: AlertType; precedent: Card; deciders: Person[] }[];
 };
-type PanelData = { issueKey: string; checkedAt: string; alerts: PanelAlert[] };
+type PanelData = { issueKey: string; checkedAt: string; alerts: PanelAlert[]; adr?: { ref: string; url: string } | { error: string } };
 
 const TYPE_LABEL: Record<AlertType, string> = { conflict: 'Conflict', 'repeat-incident': 'Repeat incident', related: 'Related' };
 const COUNT_LABEL: Record<AlertType, [string, string]> = {
@@ -269,6 +269,16 @@ export function Panel() {
   return (
     <div className="wrap">
       {error ? <p className="error" role="alert">{error}</p> : null}
+      {data.adr ? (
+        'ref' in data.adr ? (
+          <p className="notice" role="status">
+            Decision recorded as <strong>{data.adr.ref}</strong>.{' '}
+            <button className="link" onClick={() => openSource((data.adr as { url: string }).url)}>Open the ADR page ↗</button>
+          </p>
+        ) : (
+          <p className="notice" role="status">Decision recorded. {data.adr.error}</p>
+        )
+      ) : null}
       {active.length ? (
         <p className="summary" role="status">
           {open.length ? (
