@@ -6,7 +6,9 @@ import Resolver, { type Request } from '@forge/resolver';
 import { alertId, overrideAlert, setState, type StoredAlert } from './alerts/service';
 import { refOf, sourceLabel } from './engine/engine';
 import { alertStore, checkIssue, ledgerStore, loadSettings, rebuildIndex, saveSettings, withIndexing } from './forge/app';
-import { userVisibility } from './forge/asUser';
+import { issueAsUser, userVisibility } from './forge/asUser';
+import { twgFor } from './forge/twg';
+import { goalsFor } from './actions/core';
 import { forgeClient } from './forge/client';
 import { ingestConfluencePage, ingestJiraIssue, rescanAll } from './ingest/sources';
 import { sourceKeyOf } from './ledger/store';
@@ -138,7 +140,7 @@ const card = (p: Precedent) => ({
   source: { type: p.source.type, url: p.source.url, title: p.source.title, label: sourceLabel(p) },
 });
 
-async function panelData(issueKey: string) {
+async function panelData(issueKey: string, context: unknown) {
   const alerts = (await checkIssue(issueKey)) ?? [];
   const ledger = ledgerStore();
   const ids = [...new Set(alerts.flatMap((a) => [a.precedentId, ...(a.supporting ?? []).map((s) => s.precedentId)]))];
@@ -147,6 +149,14 @@ async function panelData(issueKey: string) {
   const precedents = await userVisibility()(stored);
   const byId = new Map(precedents.map((p) => [p.id, p]));
   const deciders = await people(precedents);
+  // Teamwork Graph goals the work behind each alert supports. Optional: {} when TWG is off or fails.
+  const goals = await goalsFor(
+    alerts.filter((a) => byId.has(a.precedentId)).map((a) => ({
+      id: a.precedentId,
+      ps: [a.precedentId, ...(a.supporting ?? []).map((s) => s.precedentId)].map((id) => byId.get(id)).filter((p): p is Precedent => !!p),
+    })),
+    { ...twgFor(context), getIssue: issueAsUser },
+  );
   const order = { open: 0, acknowledged: 1, overridden: 2, dismissed: 3 } as const;
   return {
     issueKey,
@@ -160,6 +170,7 @@ async function panelData(issueKey: string) {
           id: a.id, type: a.type, score: a.score, verdict: a.verdict, reasons: a.reasons, state: a.state, resolution: a.resolution,
           precedent: card(p),
           deciders: deciders.get(p.id) ?? [],
+          goals: (goals.get(p.id) ?? []).map((g) => ({ name: g.name, url: g.url })),
           supporting: (a.supporting ?? [])
             .filter((s) => byId.has(s.precedentId))
             .map((s) => ({ type: s.type, precedent: card(byId.get(s.precedentId)!), deciders: deciders.get(s.precedentId) ?? [] })),
@@ -173,7 +184,7 @@ const resolver = new Resolver();
 resolver.define('getPanel', async (req) => {
   const key = issueKeyOf(req);
   await userCanSee(key);
-  return panelData(key);
+  return panelData(key, req.context);
 });
 
 resolver.define('setAlertState', async (req) => {
@@ -182,7 +193,7 @@ resolver.define('setAlertState', async (req) => {
   const { group, state, note } = (req.payload ?? {}) as { group?: string; state?: string; note?: string };
   if (!group || !['acknowledged', 'dismissed', 'open'].includes(state ?? '')) throw new Error('Unknown action');
   await setState(alertStore(), key, alertId(key, group), state as 'acknowledged' | 'dismissed' | 'open', req.context.accountId ?? 'unknown', String(note ?? '').slice(0, 500));
-  return panelData(key);
+  return panelData(key, req.context);
 });
 
 resolver.define('overrideAlert', async (req) => {
@@ -203,7 +214,7 @@ resolver.define('overrideAlert', async (req) => {
       { accountId: req.context.accountId ?? 'unknown', displayName },
     ),
   );
-  const data = await panelData(key);
+  const data = await panelData(key, req.context);
   console.log(`override ${key} ${group}`, `ms=${Date.now() - t0}`);
   return data;
 });

@@ -5,12 +5,14 @@ import api, { route } from '@forge/api';
 import { forgeClient } from '../forge/client';
 import { commentsAsUser, issueAsUser, userVisibility } from '../forge/asUser';
 import { ledgerStore, loadSettings, makeEngineDeps, withIndexing } from '../forge/app';
+import { twgFor } from '../forge/twg';
 import { ActionError, checkPrecedent, explainWhy, recordDecision, searchDecisions, whoKnows, type ActionDeps } from './core';
 
-async function deps(): Promise<ActionDeps> {
+async function deps(context?: any): Promise<ActionDeps> {
+  const { twg, cloudId } = twgFor(context);
   return {
     engine: makeEngineDeps(), ledger: ledgerStore(), settings: await loadSettings(),
-    visible: userVisibility(), getIssue: issueAsUser, getComments: commentsAsUser,
+    visible: userVisibility(), getIssue: issueAsUser, getComments: commentsAsUser, twg, cloudId,
   };
 }
 
@@ -42,10 +44,10 @@ async function run(name: string, fn: () => Promise<unknown>) {
 
 export const searchDecisionsAction = (payload: any) => run('search-decisions', async () => searchDecisions(payload ?? {}, await deps()));
 
-export const checkPrecedentAction = (payload: any) =>
+export const checkPrecedentAction = (payload: any, context: any) =>
   run('check-precedent', async () => {
     const issueKey = payload?.issueKey || (payload?.text ? undefined : contextIssue(payload));
-    return checkPrecedent({ issueKey, text: payload?.text }, await deps());
+    return checkPrecedent({ issueKey, text: payload?.text }, await deps(context));
   });
 
 export const recordDecisionAction = (payload: any, context: any) =>
@@ -60,6 +62,6 @@ export const recordDecisionAction = (payload: any, context: any) =>
     );
   });
 
-export const explainWhyAction = (payload: any) => run('explain-why', async () => explainWhy(payload ?? {}, await deps()));
+export const explainWhyAction = (payload: any, context: any) => run('explain-why', async () => explainWhy(payload ?? {}, await deps(context)));
 
-export const whoKnowsAction = (payload: any) => run('who-knows', async () => whoKnows(payload ?? {}, await deps()));
+export const whoKnowsAction = (payload: any, context: any) => run('who-knows', async () => whoKnows(payload ?? {}, await deps(context)));
