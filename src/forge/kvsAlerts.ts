@@ -19,6 +19,19 @@ export class KvsAlertStore implements AlertStore {
     } while (cursor);
     return out;
   }
+  /** Every alert, via the built-in key index, for HQ stats. Fine at hackathon-to-team scale. */
+  async listAll() {
+    const out: StoredAlert[] = [];
+    let cursor: string | undefined;
+    do {
+      let q = entity().query().index('by-key').limit(100);
+      if (cursor) q = q.cursor(cursor);
+      const page = await q.getMany();
+      out.push(...page.results.map((r) => r.value.doc));
+      cursor = page.nextCursor;
+    } while (cursor);
+    return out;
+  }
   async get(id: string) {
     return (await entity().get(id))?.doc;
   }

@@ -1,5 +1,5 @@
 # CLAUDE.md §6 manifest, built up tier by tier: only modules whose handlers exist.
-# HQ and the macro are added with Tier 3.
+# The Decision Timeline macro is added with Tier 3.
 # Scopes are the full §6 list now, so later tiers don't force a re-consent on every install.
 app:
   id: ari:cloud:ecosystem::app/49ec543c-db12-4350-9342-3e4c98f3365a
@@ -101,6 +101,12 @@ modules:
           label: '0'
       dynamicProperties:
         function: context-badge
+  jira:globalPage:                       # max one per app: the ledger browser and alert stats
+    - key: precedent-hq
+      resource: hq-ui
+      resolver:
+        function: resolver
+      title: Precedent HQ
   jira:adminPage:
     - key: precedent-settings
       resource: hq-ui

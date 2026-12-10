@@ -40,7 +40,7 @@ const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0
 /** Deciders and date are on the card already; alerts stored by older versions still carry them as reasons. */
 const visibleReasons = (rs: string[]) => rs.filter((r) => !/^(Decided|Learned)\b/.test(r));
 
-/** Same-site links open without the external-link prompt when they're relative. */
+/** Same-site links open without the external-link prompt when they're relative. Goals live on another host: open those as-is. */
 function openSource(url: string) {
   try {
     const u = new URL(url);
@@ -145,7 +145,7 @@ function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: Act }) {
           {a.goals.map((g, i) => (
             <span key={g.name}>
               {i ? ', ' : ''}
-              {g.url ? <button className="link" onClick={() => openSource(g.url!)}>{g.name} ↗</button> : g.name}
+              {g.url ? <button className="link" onClick={() => void router.open(g.url!)}>{g.name} ↗</button> : g.name}
             </span>
           ))}
           <span className="hint"> · Teamwork Graph</span>
