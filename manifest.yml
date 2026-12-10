@@ -1,5 +1,4 @@
 # CLAUDE.md §6 manifest, built up tier by tier: only modules whose handlers exist.
-# The Decision Timeline macro is added with Tier 3.
 # Scopes are the full §6 list now, so later tiers don't force a re-consent on every install.
 app:
   id: ari:cloud:ecosystem::app/49ec543c-db12-4350-9342-3e4c98f3365a
@@ -113,6 +112,20 @@ modules:
       resolver:
         function: resolver
       title: Precedent settings
+  macro:                                 # NOT confluence:macro
+    - key: decision-timeline
+      resource: timeline-ui
+      resolver:
+        function: resolver
+      title: Decision Timeline
+      description: The history of a decision over time, with superseded decisions struck through.
+      config:                            # custom config, served by the same resource (macro.isConfiguring)
+        resource: timeline-ui
+        viewportSize: small
+        title: Decision Timeline
+        parameters:
+          - identifier: topic
+            type: string
   trigger:
     - key: jira-events
       function: on-jira-event
@@ -282,6 +295,8 @@ resources:
     path: static/panel/build
   - key: hq-ui
     path: static/hq/build
+  - key: timeline-ui
+    path: static/timeline/build
   - key: agent-prompt
     path: resources/agent
 

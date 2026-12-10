@@ -21,17 +21,21 @@ jobs:
             package-lock.json
             static/panel/package-lock.json
             static/hq/package-lock.json
+            static/timeline/package-lock.json
 
       - name: Install
         run: |
           npm ci
           npm ci --prefix static/panel
           npm ci --prefix static/hq
+          npm ci --prefix static/timeline
 
       - name: Type-check (app, scripts, panel)
         run: |
           npm run type-check
           npm --prefix static/panel run type-check
+          npm --prefix static/hq run type-check
+          npm --prefix static/timeline run type-check
 
       - name: Unit tests with coverage (engine, ingestion, ledger, alerts, actions)
         run: npm run test:coverage

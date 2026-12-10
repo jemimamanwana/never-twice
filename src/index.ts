@@ -10,7 +10,7 @@ import { issueAsUser, userVisibility } from './forge/asUser';
 import { twgFor } from './forge/twg';
 import { adrWriterAsUser } from './forge/adr';
 import { publishAdr } from './adr/publish';
-import { goalsFor, rank } from './actions/core';
+import { explainWhy, goalsFor, rank } from './actions/core';
 import { alertStats, browse, facets, parseFilter, recentAlerts } from './hq/hq';
 import { KvsAlertStore } from './forge/kvsAlerts';
 import { forgeClient } from './forge/client';
@@ -294,6 +294,19 @@ resolver.define('browseLedger', async (req) => {
     rows.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
   }
   return { rows, total: rows.length };
+});
+
+// ---------- Decision Timeline (Confluence macro) ----------
+
+resolver.define('getTimeline', async (req) => {
+  // The topic comes from the macro's saved config, not the page script.
+  const topic = (req.context as any)?.extension?.config?.topic;
+  if (typeof topic !== 'string' || !topic.trim()) return { topic: '', found: 0, timeline: [] };
+  const { twg, cloudId } = twgFor(req.context);
+  return explainWhy({ topic }, {
+    engine: makeEngineDeps(), ledger: ledgerStore(), settings: await loadSettings(),
+    visible: userVisibility(), getIssue: issueAsUser, getComments: async () => [], twg, cloudId,
+  });
 });
 
 const adminOnly = (req: Request) => {
