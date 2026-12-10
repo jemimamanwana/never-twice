@@ -9,7 +9,8 @@ import type { EngineSettings } from '../engine/settings';
 import { buildCandidate, sha } from '../ingest/candidate';
 import { workItemFromApi } from '../ingest/api';
 import { precedentId } from '../ledger/ingest';
-import type { LedgerStore } from '../ledger/store';
+import { sourceKeyOf, type LedgerStore } from '../ledger/store';
+import { NO_TWG, issueAri, pageAri, type Twg, type TwgGoal, type TwgTarget } from '../twg/enrich';
 import { docRefs, shortTitle, tokenize } from '../shared/text';
 import type { Precedent, PrecedentStatus } from '../shared/types';
 
@@ -22,6 +23,9 @@ export interface ActionDeps {
   /** Reads an issue as the caller: null if it doesn't exist or they can't see it. */
   getIssue(key: string): Promise<any | null>;
   getComments(key: string): Promise<any[]>;
+  /** Teamwork Graph enrichment, as the caller. Optional: answers never depend on it. */
+  twg?: Twg;
+  cloudId?: string;
   now?: Date;
 }
 
@@ -44,6 +48,45 @@ export function cite(p: Precedent) {
     source: { label: sourceLabel(p), url: p.source.url },
   };
 }
+
+/** Issue keys behind a precedent: its own issue if it came from Jira, then its related issues. */
+const issueKeysOf = (p: Precedent) => {
+  const sk = sourceKeyOf(p);
+  return [...(sk.startsWith('jira:') ? [sk.slice('jira:'.length)] : []), ...p.relatedIssueKeys];
+};
+
+/**
+ * Goals the work behind each answer supports, from the Teamwork Graph: the issues behind the first
+ * few precedents and their supporting evidence (an epic linked to a goal is the usual path).
+ * Keyed by the main precedent's id. Bounded and optional.
+ */
+export async function goalsFor(groups: { id: string; ps: Precedent[] }[], deps: Pick<ActionDeps, 'twg' | 'cloudId' | 'getIssue'>): Promise<Map<string, TwgGoal[]>> {
+  const out = new Map<string, TwgGoal[]>();
+  if (!deps.twg || deps.twg === NO_TWG || !deps.cloudId) return out;
+  const cloudId = deps.cloudId;
+  const byAri = new Map<string, string[]>(); // issue ARI -> main precedent ids
+  await Promise.all(groups.slice(0, 4).map(async ({ id, ps }) => {
+    for (const key of [...new Set(ps.flatMap(issueKeysOf))].slice(0, 3)) {
+      const json = await deps.getIssue(key).catch(() => null);
+      if (!json?.id) continue;
+      const ari = issueAri(cloudId, String(json.id));
+      byAri.set(ari, [...(byAri.get(ari) ?? []), id]);
+    }
+  }));
+  const goals = await deps.twg.goalsFor([...byAri.keys()]);
+  for (const [ari, gs] of goals) {
+    for (const id of byAri.get(ari) ?? []) {
+      const seen = out.get(id) ?? [];
+      out.set(id, [...seen, ...gs.filter((g) => !seen.some((s) => s.id === g.id))]);
+    }
+  }
+  return out;
+}
+
+const withGoals = (goals: Map<string, TwgGoal[]>, id: string) => {
+  const gs = goals.get(id);
+  return gs?.length ? { supportsGoals: gs.map((g) => ({ name: g.name, ...(g.url ? { url: g.url } : {}), from: 'teamwork-graph' as const })) } : {};
+};
 
 // ---------- retrieval ----------
 
@@ -132,7 +175,8 @@ export async function checkPrecedent(input: { issueKey?: unknown; text?: unknown
   const shown = matches.filter((m) => visible.has(m.precedent.id)).map((m) => ({ ...m, supporting: m.supporting?.filter((s) => visible.has(s.precedent.id)) }));
   const checked = key || 'the described work';
   if (!shown.length) return { checked, alerts: 0, message: `No recorded decision or incident conflicts with ${checked}.` };
-  return { checked, alerts: shown.length, results: shown.map(explain) };
+  const goals = await goalsFor(shown.map((m) => ({ id: m.precedent.id, ps: [m.precedent, ...(m.supporting ?? []).map((x) => x.precedent)] })), deps);
+  return { checked, alerts: shown.length, results: shown.map((m) => ({ ...explain(m), ...withGoals(goals, m.precedent.id) })) };
 }
 
 // ---------- record-decision ----------
@@ -227,13 +271,14 @@ export async function explainWhy(input: { topic?: unknown }, deps: ActionDeps) {
   const all = await deps.visible([...byId.values()]);
   const supersededBy = new Map<string, Precedent>();
   for (const p of all) if (p.supersedes) supersededBy.set(p.supersedes, p);
+  const goals = await goalsFor(all.filter((p) => p.status === 'active').map((p) => ({ id: p.id, ps: [p] })), deps);
 
   const timeline = all
     .sort((a, b) => a.decidedAt.localeCompare(b.decidedAt) || refOf(a).localeCompare(refOf(b)))
     .slice(0, 12)
     .map((p) => {
       const by = supersededBy.get(p.id);
-      return { ...cite(p), ...(by ? { supersededBy: { ref: refOf(by), statement: by.statement, decided: formatDate(by.decidedAt) } } : {}) };
+      return { ...cite(p), ...withGoals(goals, p.id), ...(by ? { supersededBy: { ref: refOf(by), statement: by.statement, decided: formatDate(by.decidedAt) } } : {}) };
     });
   return {
     topic,
@@ -244,12 +289,12 @@ export async function explainWhy(input: { topic?: unknown }, deps: ActionDeps) {
 
 // ---------- who-knows ----------
 
-type Expert = { name: string; accountId?: string; score: number; evidence: string[] };
+type Expert = { name: string; accountId?: string; score: number; evidence: string[]; ledger: boolean; graph: boolean };
 
 /**
  * People ranked by involvement in the matching precedents, from the ledger alone: deciders count
  * most, then assignees and commenters on the issues behind those precedents. Teamwork Graph only
- * ever adds to this list; it is never needed for an answer.
+ * ever adds to this list, at a lower weight and labelled as such; it is never needed for an answer.
  */
 export async function whoKnows(input: { topic?: unknown }, deps: ActionDeps) {
   const topic = clean(input.topic, 300);
@@ -258,12 +303,14 @@ export async function whoKnows(input: { topic?: unknown }, deps: ActionDeps) {
   if (!ranked.length) return { topic, found: 0, message: `No recorded decisions about "${topic}", so no one stands out. Offer to record one.` };
 
   const people = new Map<string, Expert>();
-  const credit = (name: string | undefined, accountId: string | undefined, score: number, why: string) => {
+  const credit = (name: string | undefined, accountId: string | undefined, score: number, why: string, from: 'ledger' | 'graph' = 'ledger') => {
     if (!name || name === 'Unknown') return;
-    const k = name.toLowerCase();
-    const e = people.get(k) ?? { name, score: 0, evidence: [] };
+    // Same person by account first (names can differ between the content and the profile), then by name.
+    const k = (accountId && [...people].find(([, e]) => e.accountId === accountId)?.[0]) || name.toLowerCase();
+    const e = people.get(k) ?? { name, score: 0, evidence: [], ledger: false, graph: false };
     e.accountId ??= accountId;
     e.score += score;
+    e[from] = true;
     if (!e.evidence.includes(why) && e.evidence.length < 4) e.evidence.push(why);
     people.set(k, e);
   };
@@ -271,22 +318,51 @@ export async function whoKnows(input: { topic?: unknown }, deps: ActionDeps) {
   const issues = new Map<string, number>(); // issue key -> best relevance
   for (const { precedent: p, relevance } of ranked) {
     const ref = refOf(p);
-    const ids = p.decidedBy.length === p.deciderNames.length ? p.decidedBy : [];
-    p.deciderNames.forEach((n, i) => credit(n, ids[i], 3 * relevance, `${p.kind === 'lesson' ? 'Lesson from' : 'Decided'} ${ref} (${formatDate(p.decidedAt)})`));
+    // Names only: decidedBy falls back to the page or comment author when the text names deciders
+    // without mentions, so pairing it with deciderNames would hand one person's account to another.
+    // Real accountIds arrive below, from assignees and commenters.
+    p.deciderNames.forEach((n) => credit(n, undefined, 3 * relevance, `${p.kind === 'lesson' ? 'Lesson from' : 'Decided'} ${ref} (${formatDate(p.decidedAt)})`));
     for (const k of p.relatedIssueKeys.slice(0, 3)) issues.set(k, Math.max(issues.get(k) ?? 0, relevance));
   }
   // Bounded: a handful of issue reads per question.
   const top = [...issues].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const targets: (TwgTarget & { rel: number })[] = [];
   await Promise.all(top.map(async ([key, rel]) => {
     const json = await deps.getIssue(key);
     if (!json) return;
+    if (deps.cloudId && json.id) targets.push({ ari: issueAri(deps.cloudId, String(json.id)), label: key, rel });
     const a = json.fields?.assignee;
     if (a?.displayName) credit(a.displayName, a.accountId, 2 * rel, `Assignee on ${key}`);
     const comments = await deps.getComments(key);
     for (const c of comments.slice(0, 20)) credit(c.author?.displayName, c.author?.accountId, rel, `Discussed ${key}`);
   }));
 
+
+  // Teamwork Graph: people connected to the pages and issues behind the answer (created, owns,
+  // updated, assigned...). Already permission-filtered for the caller; empty on any failure.
+  let graphAdded = 0;
+  if (deps.twg && deps.twg !== NO_TWG && deps.cloudId) {
+    const cloudId = deps.cloudId;
+    for (const { precedent: p, relevance } of ranked.slice(0, 4)) {
+      const sk = sourceKeyOf(p);
+      if (sk.startsWith('confluence:')) targets.push({ ari: pageAri(cloudId, sk.slice('confluence:'.length)), label: p.docRef ?? p.source.title, rel: relevance });
+    }
+    const unique = [...new Map(targets.map((t) => [t.ari, t])).values()];
+    const relOf = new Map(unique.map((t) => [t.label, t.rel]));
+    const before = new Set(people.keys());
+    for (const g of await deps.twg.peopleFor(unique)) {
+      credit(g.name, g.accountId, 0.5 * (relOf.get(g.via) ?? 0.5), `Worked on ${g.via} (Teamwork Graph)`, 'graph');
+    }
+    graphAdded = [...people.keys()].filter((k) => !before.has(k)).length;
+  }
+
   const ranking = [...people.values()].sort((a, b) => b.score - a.score).slice(0, 5)
-    .map((e) => ({ name: e.name, ...(e.accountId ? { accountId: e.accountId } : {}), score: Math.round(e.score * 100) / 100, evidence: e.evidence, from: 'ledger' as const }));
-  return { topic, people: ranking, basedOn: ranked.slice(0, 4).map((r) => cite(r.precedent)) };
+    .map((e) => ({
+      name: e.name, ...(e.accountId ? { accountId: e.accountId } : {}), score: Math.round(e.score * 100) / 100, evidence: e.evidence,
+      from: e.ledger && e.graph ? ('ledger+teamwork-graph' as const) : e.graph ? ('teamwork-graph' as const) : ('ledger' as const),
+    }));
+  return {
+    topic, people: ranking, basedOn: ranked.slice(0, 4).map((r) => cite(r.precedent)),
+    ...(graphAdded ? { note: `${graphAdded} ${graphAdded === 1 ? 'person comes' : 'people come'} only from Teamwork Graph activity on these sources; say so when naming them.` } : {}),
+  };
 }

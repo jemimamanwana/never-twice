@@ -19,6 +19,7 @@ type PanelAlert = {
   resolution?: { by: string; note: string; at: string };
   precedent: Card;
   deciders: Person[];
+  goals?: { name: string; url?: string }[];
   supporting?: { type: AlertType; precedent: Card; deciders: Person[] }[];
 };
 type PanelData = { issueKey: string; checkedAt: string; alerts: PanelAlert[] };
@@ -136,6 +137,19 @@ function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: Act }) {
             {reasons.map((r) => <li key={r}>{r}</li>)}
           </ul>
         </details>
+      ) : null}
+
+      {a.goals?.length ? (
+        <p className="goals">
+          Supports goal:{' '}
+          {a.goals.map((g, i) => (
+            <span key={g.name}>
+              {i ? ', ' : ''}
+              {g.url ? <button className="link" onClick={() => openSource(g.url!)}>{g.name} ↗</button> : g.name}
+            </span>
+          ))}
+          <span className="hint"> · Teamwork Graph</span>
+        </p>
       ) : null}
 
       <div className="meta">
