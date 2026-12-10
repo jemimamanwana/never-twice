@@ -76,4 +76,4 @@ jobs:
         run: npx --yes @forge/cli@16 lint
       - name: Skipped
         if: env.FORGE_EMAIL == '' || env.FORGE_API_TOKEN == ''
-        run: echo "forge lint skipped: FORGE_EMAIL / FORGE_API_TOKEN secrets not set"
+        run: echo "forge lint skipped, because the FORGE_EMAIL and FORGE_API_TOKEN secrets are not set"
