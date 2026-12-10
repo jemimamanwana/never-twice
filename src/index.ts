@@ -5,12 +5,14 @@ import { kvs } from '@forge/kvs';
 import Resolver, { type Request } from '@forge/resolver';
 import { alertId, overrideAlert, setState, type StoredAlert } from './alerts/service';
 import { refOf, sourceLabel } from './engine/engine';
-import { alertStore, checkIssue, ledgerStore, loadSettings, rebuildIndex, saveSettings, withIndexing } from './forge/app';
+import { alertStore, checkIssue, ledgerStore, loadSettings, makeEngineDeps, rebuildIndex, saveSettings, withIndexing } from './forge/app';
 import { issueAsUser, userVisibility } from './forge/asUser';
 import { twgFor } from './forge/twg';
 import { adrWriterAsUser } from './forge/adr';
 import { publishAdr } from './adr/publish';
-import { goalsFor } from './actions/core';
+import { goalsFor, rank } from './actions/core';
+import { alertStats, browse, facets, parseFilter, recentAlerts } from './hq/hq';
+import { KvsAlertStore } from './forge/kvsAlerts';
 import { forgeClient } from './forge/client';
 import { ingestConfluencePage, ingestJiraIssue, rescanAll } from './ingest/sources';
 import { sourceKeyOf } from './ledger/store';
@@ -240,6 +242,58 @@ resolver.define('getLedgerStats', async () => {
     sources: new Set(all.map(sourceKeyOf)).size,
     status: (await kvs.get<RescanStatus>(STATUS_KEY)) ?? null,
   };
+});
+
+// ---------- Precedent HQ (global page) ----------
+
+/** Can the viewer open this issue? Cached per call; fails closed. */
+function issueVisibility() {
+  const cache = new Map<string, Promise<boolean>>();
+  return (key: string) => {
+    if (!cache.has(key)) {
+      cache.set(key, api.asUser().requestJira(route`/rest/api/3/issue/${key}?fields=summary`).then((r) => r.ok, () => false));
+    }
+    return cache.get(key)!;
+  };
+}
+
+resolver.define('getHq', async () => {
+  const [alerts, all] = await Promise.all([new KvsAlertStore().listAll(), ledgerStore().listAll()]);
+  // Counts are aggregate; the recent list names issues and decisions, so it shows only what the viewer can open.
+  const canSeeIssue = issueVisibility();
+  const recent = [];
+  for (const a of recentAlerts(alerts, 20)) {
+    if (recent.length >= 8) break;
+    if (!(await canSeeIssue(a.issueKey))) continue;
+    const p = all.find((x) => x.id === a.precedentId);
+    recent.push({ issueKey: a.issueKey, type: a.type, state: a.state, verdict: a.verdict, at: a.createdAt, ref: p ? refOf(p) : undefined });
+  }
+  const count = (f: (p: Precedent) => string) => all.reduce<Record<string, number>>((m, p) => ((m[f(p)] = (m[f(p)] ?? 0) + 1), m), {});
+  return {
+    alerts: alertStats(alerts),
+    recent,
+    ledger: { total: all.length, byKind: count((p) => p.kind), byStatus: count((p) => p.status) },
+    facets: facets(all),
+    siteUrl: await forgeClient().siteUrl(),
+  };
+});
+
+resolver.define('browseLedger', async (req) => {
+  const f = parseFilter(req.payload);
+  let ps: Precedent[];
+  if (f.query) {
+    const deps = { engine: makeEngineDeps(), ledger: ledgerStore(), settings: await loadSettings(), visible: userVisibility(), getIssue: issueAsUser, getComments: async () => [] };
+    ps = (await rank(f.query, deps, { statuses: ['active', 'superseded', 'revoked'], limit: 100, min: 0.25 })).map((r) => r.precedent);
+  } else {
+    ps = await userVisibility()(await ledgerStore().listAll());
+  }
+  const rows = browse(ps, f);
+  // A query keeps its relevance order; browsing is newest first.
+  if (f.query) {
+    const order = new Map(ps.map((p, i) => [p.id, i]));
+    rows.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+  }
+  return { rows, total: rows.length };
 });
 
 const adminOnly = (req: Request) => {
