@@ -6,6 +6,8 @@ import { forgeClient } from '../forge/client';
 import { commentsAsUser, issueAsUser, userVisibility } from '../forge/asUser';
 import { ledgerStore, loadSettings, makeEngineDeps, withIndexing } from '../forge/app';
 import { twgFor } from '../forge/twg';
+import { adrWriterAsUser } from '../forge/adr';
+import { publishAdr } from '../adr/publish';
 import { ActionError, checkPrecedent, explainWhy, recordDecision, searchDecisions, whoKnows, type ActionDeps } from './core';
 
 async function deps(context?: any): Promise<ActionDeps> {
@@ -58,7 +60,14 @@ export const recordDecisionAction = (payload: any, context: any) =>
     const displayName = me.ok ? (await me.json()).displayName : undefined;
     const siteUrl = await forgeClient().siteUrl();
     return withIndexing((ledger) =>
-      recordDecision({ ...payload, issueKey: payload?.issueKey || contextIssue(payload) }, { ledger, getIssue: issueAsUser, siteUrl }, { accountId, displayName }),
+      recordDecision(
+        { ...payload, issueKey: payload?.issueKey || contextIssue(payload) },
+        {
+          ledger, getIssue: issueAsUser, siteUrl,
+          publish: (d) => publishAdr(d, { ledger, writer: adrWriterAsUser(siteUrl), known: () => ledgerStore().listAll() }),
+        },
+        { accountId, displayName },
+      ),
     );
   });
 

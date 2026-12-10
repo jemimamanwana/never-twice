@@ -8,6 +8,8 @@ import { refOf, sourceLabel } from './engine/engine';
 import { alertStore, checkIssue, ledgerStore, loadSettings, rebuildIndex, saveSettings, withIndexing } from './forge/app';
 import { issueAsUser, userVisibility } from './forge/asUser';
 import { twgFor } from './forge/twg';
+import { adrWriterAsUser } from './forge/adr';
+import { publishAdr } from './adr/publish';
 import { goalsFor } from './actions/core';
 import { forgeClient } from './forge/client';
 import { ingestConfluencePage, ingestJiraIssue, rescanAll } from './ingest/sources';
@@ -205,16 +207,22 @@ resolver.define('overrideAlert', async (req) => {
   const me = await api.asUser().requestJira(route`/rest/api/3/myself`);
   const displayName = me.ok ? (await me.json()).displayName : undefined;
   const site = await forgeClient().siteUrl();
-  await withIndexing((ledger) =>
-    overrideAlert(
+  const adr = await withIndexing(async (ledger) => {
+    const r = await overrideAlert(
       { alerts: alertStore(), ledger },
       { key, url: `${site}/browse/${key}`, summary: issue.fields?.summary ?? '', projectKey: issue.fields?.project?.key ?? key.split('-')[0], components: (issue.fields?.components ?? []).map((c: any) => c.name) },
       alertId(key, group),
       { statement, rationale: typeof rationale === 'string' ? rationale.slice(0, 2000) : undefined },
       { accountId: req.context.accountId ?? 'unknown', displayName },
-    ),
-  );
-  const data = await panelData(key, req.context);
+    );
+    // The decision is saved; the ADR page is a bonus that must not fail the override.
+    return publishAdr(
+      { decision: r.decision, superseded: [r.superseded], issue: { key, url: `${site}/browse/${key}`, summary: issue.fields?.summary ?? '' }, deciderName: displayName },
+      { ledger, writer: adrWriterAsUser(site), known: () => ledgerStore().listAll() },
+    );
+  });
+  if (!adr.ok) console.warn(`override ${key}: no ADR page`, adr.reason);
+  const data = { ...(await panelData(key, req.context)), adr: adr.ok ? { ref: adr.ref, url: adr.url } : { error: adr.reason } };
   console.log(`override ${key} ${group}`, `ms=${Date.now() - t0}`);
   return data;
 });

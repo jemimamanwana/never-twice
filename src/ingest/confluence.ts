@@ -1,6 +1,7 @@
 // Extracts precedents from a Confluence page.
 // Order of trust: decision macros (0.95) > postmortem "Lessons learned" (0.85) > prose patterns (0.55–0.65).
 
+import { isGeneratedPage } from '../adr/page';
 import { fields, flatten, type AdfNode, type TextBlock } from './adf';
 import { buildCandidate, sentenceFragment } from './candidate';
 import { classifySentence, cleanStatement, splitSentences } from './patterns';
@@ -60,6 +61,8 @@ function supersedesRef(value: string | undefined) {
 
 export function extractConfluencePage(page: ConfluencePageInput): Candidate[] {
   const blocks = flatten(page.adf);
+  // ADR pages Precedent wrote itself: their decision is already in the ledger (as a manual entry).
+  if (blocks.some((b) => isGeneratedPage(b.text))) return [];
   const f = fields(blocks);
   const kind = pageKind(page.title, f);
   const fieldIdx = new Set([...f.values()].map((b) => b.index));

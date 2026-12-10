@@ -294,3 +294,4 @@ permissions:
     - read:graph:issue:jira
     - read:graph:page:confluence
     - read:graph:user:atlassian
+    - read:graph:goal:atlassian            # "Supports goal" on alerts and answers (TWG enrichment)
