@@ -149,3 +149,12 @@ export class MemoryAlertStore implements AlertStore {
     this.items.delete(id);
   }
 }
+
+/**
+ * Panel order. Open work first; within it, what would repeat an incident outranks a decision
+ * conflict, which outranks background reading. Score breaks ties.
+ */
+const STATE_ORDER = { open: 0, acknowledged: 1, overridden: 2, dismissed: 3 } as const;
+const TYPE_ORDER = { 'repeat-incident': 0, conflict: 1, related: 2 } as const;
+export const panelOrder = (a: Pick<StoredAlert, 'state' | 'type' | 'score'>, b: Pick<StoredAlert, 'state' | 'type' | 'score'>) =>
+  STATE_ORDER[a.state] - STATE_ORDER[b.state] || TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || b.score - a.score;

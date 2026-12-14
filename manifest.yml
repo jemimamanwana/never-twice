@@ -11,7 +11,7 @@ app:
       required: false
   rovo:
     tag: prec
-    description: Team decision memory. Catches work that conflicts with past decisions and incidents.
+    description: Payments incident memory. Flags work that would repeat a past incident or break a guardrail.
     keywords:
       - decisions
       - adr
@@ -85,15 +85,15 @@ modules:
       resource: panel-ui
       resolver:
         function: resolver
-      title: Precedent
+      title: Never Twice
       icon: resource:panel-ui;icon.svg
   jira:issueContext:
     - key: precedent-context
       resource: panel-ui
       resolver:
         function: resolver
-      title: Precedent
-      label: Precedent
+      title: Never Twice
+      label: Never Twice
       status:
         type: badge
         value:
@@ -105,13 +105,13 @@ modules:
       resource: hq-ui
       resolver:
         function: resolver
-      title: Precedent HQ
+      title: Never Twice HQ
   jira:adminPage:
     - key: precedent-settings
       resource: hq-ui
       resolver:
         function: resolver
-      title: Precedent settings
+      title: Never Twice settings
   macro:                                 # NOT confluence:macro
     - key: decision-timeline
       resource: timeline-ui
@@ -151,28 +151,28 @@ modules:
       function: rescan-consumer
   action:
     - key: search-decisions
-      name: Search decisions
+      name: Search guardrails
       function: action-search
       actionVerb: GET
       description: |
-        Search the team's recorded decisions and incident lessons for a topic. Returns ranked decisions with who decided, when, and the source link.
+        Search recorded payments guardrails (decisions and incident lessons) on a topic, e.g. duplicate charges, idempotency keys, webhook signatures, chargebacks, reconciliation, settlement or PCI scope. Returns who decided, when, and the source.
       inputs:
         query:
           title: Query
           type: string
           required: true
-          description: What to search for, in a few words, e.g. "payment retries" or "Postgres ledger"
+          description: What to search for, in a few words, e.g. "payment retries" or "webhook signatures"
         project:
           title: Project key
           type: string
           required: false
           description: Optional Jira project key to prefer, e.g. PAY
     - key: check-precedent
-      name: Check precedent
+      name: Check for repeat incidents
       function: action-check
       actionVerb: GET
       description: |
-        Check a Jira issue or a described plan against past decisions and incidents. Returns conflicts and repeat-incident warnings with reasons and sources. With no input, checks the issue in view.
+        Check a Jira issue or a described plan against past payments incidents and decisions. Returns repeat-incident warnings first, then guardrail conflicts, with reasons and sources. With no input, checks the issue in view.
       inputs:
         issueKey:
           title: Issue key
@@ -242,12 +242,12 @@ modules:
           description: The topic, e.g. "webhooks"
   rovo:agent:
     - key: precedent-agent
-      name: Precedent
-      description: Answers why the team decided things, whether work conflicts with past decisions, and who knows a topic. Always cites sources.
+      name: Never Twice
+      description: Payments incident memory. Warns when work would repeat a past incident or break a guardrail, explains why, and cites sources.
       prompt: resource:agent-prompt;prompt.txt
       conversationStarters:
-        - Why did we choose Postgres for the ledger?
-        - Has this been tried before?
+        - Would this repeat a past incident?
+        - Why do we sign webhooks?
         - Record a decision
       actions:
         - search-decisions
@@ -257,7 +257,7 @@ modules:
         - who-knows
   rovo:mcp:
     - key: precedent-mcp
-      name: Precedent MCP
+      name: Never Twice MCP
       tools:
         - search-decisions
         - check-precedent

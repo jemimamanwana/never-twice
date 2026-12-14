@@ -3,7 +3,7 @@ import api, { route } from '@forge/api';
 import { Queue, type AsyncEvent } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import Resolver, { type Request } from '@forge/resolver';
-import { alertId, overrideAlert, setState, type StoredAlert } from './alerts/service';
+import { alertId, overrideAlert, panelOrder, setState, type StoredAlert } from './alerts/service';
 import { refOf, sourceLabel } from './engine/engine';
 import { alertStore, checkIssue, ledgerStore, loadScope, loadSettings, makeEngineDeps, rebuildIndex, saveScope, saveSettings, withIndexing } from './forge/app';
 import { issueAsUser, userVisibility } from './forge/asUser';
@@ -17,6 +17,7 @@ import { forgeClient } from './forge/client';
 import { issueInScope, spaceInScope } from './ingest/scope';
 import { ingestConfluencePage, ingestJiraIssue, rescanAll } from './ingest/sources';
 import { sourceKeyOf } from './ledger/store';
+import { incidentTypeLabel, incidentTypesOf } from './shared/payments';
 import type { Precedent } from './shared/types';
 
 const RESCAN_QUEUE = 'rescan-queue';
@@ -152,7 +153,9 @@ const card = (p: Precedent) => ({
   id: p.id, kind: p.kind, status: p.status, title: p.title, statement: p.statement, rationale: p.rationale,
   docRef: p.docRef, ref: refOf(p), decidedAt: p.decidedAt,
   source: { type: p.source.type, url: p.source.url, title: p.source.title, label: sourceLabel(p) },
+  incidentTypes: incidentTypesOf(p).map(incidentTypeLabel),
 });
+
 
 async function panelData(issueKey: string, context: unknown) {
   const alerts = (await checkIssue(issueKey)) ?? [];
@@ -171,13 +174,12 @@ async function panelData(issueKey: string, context: unknown) {
     })),
     { ...twgFor(context), getIssue: issueAsUser },
   );
-  const order = { open: 0, acknowledged: 1, overridden: 2, dismissed: 3 } as const;
   return {
     issueKey,
     checkedAt: new Date().toISOString(),
     alerts: alerts
       .filter((a) => byId.has(a.precedentId))
-      .sort((a, b) => order[a.state] - order[b.state] || b.score - a.score)
+      .sort(panelOrder)
       .map((a: StoredAlert) => {
         const p = byId.get(a.precedentId)!;
         return {
@@ -254,7 +256,7 @@ resolver.define('getLedgerStats', async () => {
   };
 });
 
-// ---------- Precedent HQ (global page) ----------
+// ---------- Never Twice HQ (global page) ----------
 
 /** Can the viewer open this issue? Cached per call; fails closed. */
 function issueVisibility() {
@@ -320,7 +322,7 @@ resolver.define('getTimeline', async (req) => {
 });
 
 const adminOnly = (req: Request) => {
-  if (req.context.moduleKey !== ADMIN_MODULE) throw new Error('Only available on the Precedent settings page');
+  if (req.context.moduleKey !== ADMIN_MODULE) throw new Error('Only available on the Never Twice settings page');
 };
 
 resolver.define('getSettings', async (req) => {

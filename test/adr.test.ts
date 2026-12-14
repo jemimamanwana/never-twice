@@ -67,7 +67,7 @@ describe('ADR page body', () => {
   it('works from chat with no issue and nothing superseded', () => {
     const { adf } = buildAdr({ ref: 'ADR-016', decision: decisionLike({ rationale: undefined }), superseded: [] });
     const blocks = flatten(adf as any).map((b) => b.text);
-    expect(blocks).toContain('Recorded in Rovo chat with Precedent.');
+    expect(blocks).toContain('Recorded in Rovo chat with Never Twice.');
     expect(adf.content.some((n: any) => n.type === 'heading' && n.content[0].text === 'Links')).toBe(false);
   });
 

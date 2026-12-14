@@ -1,5 +1,5 @@
 // Auto-generated ADR pages (CLAUDE.md §5 Tier 3), platform-free. When a decision is recorded (from
-// chat or by overriding an alert), Precedent writes a proper ADR page: Context / Decision /
+// chat or by overriding an alert), Never Twice writes a proper ADR page: Context / Decision /
 // Consequences / Status / Links. Only facts we hold go on the page; nothing is invented.
 import { formatDate, refOf } from '../engine/engine';
 import type { Precedent } from '../shared/types';
@@ -9,8 +9,10 @@ import type { Precedent } from '../shared/types';
  * already exists, and a page created as the user isn't `selfGenerated`, so the trigger's own
  * self-check wouldn't stop it.
  */
-export const GENERATED_MARKER = 'Recorded with Precedent';
-export const isGeneratedPage = (text: string) => text.includes(`${GENERATED_MARKER} · `);
+export const GENERATED_MARKER = 'Recorded with Never Twice';
+/** Pages written before the rename carry the old name; they are still ours and must not be re-ingested. */
+const LEGACY_MARKERS = ['Recorded with Precedent'];
+export const isGeneratedPage = (text: string) => [GENERATED_MARKER, ...LEGACY_MARKERS].some((m) => text.includes(`${m} · `));
 
 /** The next free ADR number after every ADR the ledger knows, padded like the team's ("ADR-016"). */
 export function nextAdrRef(docRefs: (string | undefined)[]): string {
@@ -48,10 +50,10 @@ export function buildAdr(input: AdrInput): { title: string; adf: { version: 1; t
   for (const s of replaced) {
     context.push(para(text(`Earlier decision (${refOf(s)}, ${formatDate(s.decidedAt)}): ${s.statement}`)));
   }
-  if (!context.length) context.push(para(text('Recorded in Rovo chat with Precedent.')));
+  if (!context.length) context.push(para(text('Recorded in Rovo chat with Never Twice.')));
   if (d.rationale) context.push(para(strong('Why: '), text(d.rationale)));
 
-  const consequences: Node[][] = [[text('New Jira work is checked against this decision by Precedent.')]];
+  const consequences: Node[][] = [[text('New Jira work is checked against this decision by Never Twice.')]];
   for (const s of replaced) consequences.push([text(`${refOf(s)} is marked superseded and stays in the history.`)]);
 
   const status: Node[] = [

@@ -1,13 +1,17 @@
-# Precedent
+# Never Twice
 
 [![CI](https://github.com/jemimamanwana/precedent/actions/workflows/ci.yml/badge.svg)](https://github.com/jemimamanwana/precedent/actions/workflows/ci.yml)
 ![Core coverage](https://img.shields.io/badge/core%20coverage-98.8%25%20lines-brightgreen)
 ![Runs on Atlassian](https://img.shields.io/badge/Runs%20on%20Atlassian-eligible-0052CC)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**Your team's institutional memory.** Precedent reads the decisions and incident lessons already written in Confluence and Jira, keeps them in a Decision Ledger, and warns on a Jira work item when the work conflicts with a past decision or looks like a past incident: with the evidence, who decided, and when.
+**In payments, every incident should only happen once.** Never Twice turns postmortems and decisions into live guardrails for payments teams. It reads the incident lessons and decisions already written in Confluence and Jira, keeps them in a ledger, and warns on a Jira work item when the work would repeat a past incident or break a guardrail: with the evidence, who decided, and when.
 
-Built on Forge for Codegeist 2026. Runs on Atlassian: no external egress.
+It speaks payments: duplicate charges, chargeback spikes, reconciliation breaks, retries without an idempotency key, webhook signature failures, settlement delays and PCI scope changes.
+
+Built on Forge for Codegeist 2026, category **Apps for Specialized Industries** (payments). Runs on Atlassian: no external egress.
+
+> **Demo data is fictional.** Kopano Pay, its people, incidents and amounts are invented for the demo. Every seeded Confluence page opens with a notice saying so, and the Jira project is named *Kopano Pay (fictional demo)*.
 
 > Work in progress. Tier 1 (ingestion, ledger, engine, issue panel) is in; the Rovo agent and MCP tools are deployed and being tested; Teamwork Graph enrichment and the Confluence macro are next.
 
@@ -17,16 +21,16 @@ Built on Forge for Codegeist 2026. Runs on Atlassian: no external egress.
 |---|---|---|
 | **Technical implementation** | Ingestion of Confluence decision macros, ADRs, postmortems and Jira threads; BM25 + signals engine; rule-based conflict classifier; idempotent ledger on custom entities; five actions shared by the agent and MCP | `src/ingest/`, `src/engine/`, `src/ledger/`, `src/actions/core.ts`; [Claims → code → test](#claims--code--test) |
 | | Numbers, not adjectives: seed eval, held-out eval, coverage, real timings from the dev site | [Eval](#eval), [Held-out eval](#held-out-eval), [Run live](#run-live), CI summary |
-| **Design** | One card per past decision: a plain-English verdict first, evidence under "Why this matched", the rationale behind "Show more", Override as the primary action; loading, empty and error states; light/dark through `@atlaskit/tokens`; axe-checked | Jira issue → **Precedent** panel; `static/panel/src/Panel.tsx`; [Accessibility](#accessibility) |
+| **Design** | One card per past decision: a plain-English verdict first, evidence under "Why this matched", the rationale behind "Show more", Override as the primary action; loading, empty and error states; light/dark through `@atlaskit/tokens`; axe-checked | Jira issue → **Never Twice** panel; `static/panel/src/Panel.tsx`; [Accessibility](#accessibility) |
 | **Impact** | The demo catches a repeat of a duplicate-charge incident while the ticket is being written, not after the release | Demo issue "Add automatic retry for failed card payments on timeout" (`npm run seed`) |
 | **Innovation** | Decision *governance*: conflict classification against what a decision rules out, supersession chains, one-click override that records the new decision; the same memory in the IDE through MCP | `src/engine/classify.ts`, `src/alerts/service.ts`, [docs/mcp.md](docs/mcp.md) |
 | **Presentation** | Script and video (in progress) | §8 of `CLAUDE.md` |
-| Bonus: **Best Agents** | `rovo:agent` "Precedent" + 5 reusable `action` modules with typed inputs | `manifest.yml`, `resources/agent/prompt.txt`, `src/actions/` |
+| Bonus: **Best Agents** | `rovo:agent` "Never Twice" + 5 reusable `action` modules with typed inputs | `manifest.yml`, `resources/agent/prompt.txt`, `src/actions/` |
 | Bonus: **Best app with Atlassian MCP** | `rovo:mcp` exposing the same 5 actions | `manifest.yml` (`precedent-mcp`), [docs/mcp.md](docs/mcp.md) |
 | Bonus: **Teamwork Graph** | Enrichment layer for who-knows and goals; the ledger answers without it | Tier 3, in progress |
 | Bonus: **Marketplace** | Listing and review ticket | in progress |
 
-**Try it in 3 minutes:** install from the share link, run `npm run seed` against the test site, click **Rescan** in Jira settings → Apps → Precedent settings (it reads only the spaces and projects under *What Precedent reads*: KPENG and PAY by default), then create an issue titled *Add automatic retry for failed card payments on timeout* in project PAY and open the Precedent panel.
+**Try it in 3 minutes:** install from the share link, run `npm run seed` against the test site, click **Rescan** in Jira settings → Apps → Never Twice settings (it reads only the spaces and projects under *What Never Twice reads*: KPENG and PAY by default), then create an issue titled *Add automatic retry for failed card payments on timeout* in project PAY and open the Never Twice panel.
 
 ## How it decides
 
@@ -41,11 +45,11 @@ Retrieval is deterministic and explainable, inside Forge. No LLM calls.
    - **related**: everything else above the threshold.
 5. **Every alert explains itself**: a one-sentence verdict (*This work goes against ADR-007, a decision the team already made.*), the reasons (*Proposes what ADR-007 rules out: "automatically" + "client" + "timeout" + "retry"*, *Same component: payments-gateway*), and who decided and when (*Thandi Mokoena and Kagiso Dube, 14 Mar 2026*).
 
-One alert per document (an ADR with three statements is one alert). An incident is one document too: the decision taken in its Jira thread ("No client-side retries for card payments, ever.") rides on the INC-12 card as supporting evidence instead of raising a second alert. Dates come from the content: a Jira incident filed or migrated after the fact takes the date on its postmortem's `Date:` line. Superseded decisions and decisions recorded on the same issue never alert. Thresholds are editable on the admin page (Jira settings → Apps → Precedent settings).
+One alert per document (an ADR with three statements is one alert). An incident is one document too: the decision taken in its Jira thread ("No client-side retries for card payments, ever.") rides on the INC-12 card as supporting evidence instead of raising a second alert. Dates come from the content: a Jira incident filed or migrated after the fact takes the date on its postmortem's `Date:` line. Superseded decisions and decisions recorded on the same issue never alert. Thresholds are editable on the admin page (Jira settings → Apps → Never Twice settings).
 
 ## Rovo agent and MCP tools
 
-Five actions, shared by the **Precedent** Rovo agent and the `rovo:mcp` server (Preview):
+Five actions, shared by the **Never Twice** Rovo agent and the `rovo:mcp` server (Preview):
 
 | Action | What it returns |
 |---|---|
@@ -85,11 +89,11 @@ Because the seed eval doubles as the tuning set, there's a second set: 10 work i
 
 ## Run live
 
-Measured on the dev site from the app's own logs (`npm run timings`): every handler logs its duration, and "create → alert" runs from Jira's `created` timestamp on the issue to the moment Precedent has stored the alerts, trigger delivery included.
+Measured on the dev site from the app's own logs (`npm run timings`): every handler logs its duration, and "create → alert" runs from Jira's `created` timestamp on the issue to the moment Never Twice has stored the alerts, trigger delivery included.
 
 | Step | Median (n, range) | How it's measured |
 |---|---|---|
-| Issue created → alert stored | **6.0 s** (n=2, 4.5–6.0 s) | Jira `created` → Precedent's log line, PAY-41 and PAY-42, 7 Dec 2026 |
+| Issue created → alert stored | **6.0 s** (n=2, 4.5–6.0 s) | Jira `created` → Never Twice's log line, PAY-41 and PAY-42, 7 Dec 2026 |
 | Override with new decision | _pending_ | resolver: record the decision, supersede, re-check, reload the panel |
 | Rescan, whole site (13 pages, 42 issues) | _pending_ | queue consumer, start → index rebuilt |
 | Rovo answer, "Why don't we retry payments?" | _pending_ | stopwatch, question sent → answer with sources; action's own share from the logs |

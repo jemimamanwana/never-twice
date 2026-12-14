@@ -1,6 +1,6 @@
-# Ask Precedent from Claude Code, Cursor or any MCP client
+# Ask Never Twice from Claude Code, Cursor or any MCP client
 
-Precedent exposes its five tools through a Forge `rovo:mcp` server, so a developer can ask "has the team decided anything about retries?" from the IDE, before writing the code. This uses Atlassian's third-party MCP client support, which is in **Preview**.
+Never Twice exposes its five tools through a Forge `rovo:mcp` server, so a developer can ask "would adding a retry repeat a past incident?" from the IDE, before writing the code. This uses Atlassian's third-party MCP client support, which is in **Preview**.
 
 Endpoint:
 
@@ -16,28 +16,28 @@ External MCP access is off by default.
 
 1. Open **Atlassian Administration** (admin.atlassian.com) and choose your organization.
 2. Go to **Apps → Sites →** *your site* **→ Connected apps**.
-3. Select **Precedent** and open its app details.
+3. Select **Never Twice** and open its app details.
 4. Turn on the tools to expose: `search-decisions`, `check-precedent`, `explain-why`, `who-knows`, and `record-decision` if developers should be able to record decisions from the IDE.
 
-<!-- Screenshot: docs/img/mcp-admin-connected-apps.png (Connected apps list with Precedent) -->
-<!-- Screenshot: docs/img/mcp-admin-tools.png (Precedent app details, tools switched on) -->
+<!-- Screenshot: docs/img/mcp-admin-connected-apps.png (Connected apps list with Never Twice) -->
+<!-- Screenshot: docs/img/mcp-admin-tools.png (Never Twice app details, tools switched on) -->
 
 ## 2. Connect your client
 
 **Claude Code**
 
 ```sh
-claude mcp add --transport http precedent https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a
+claude mcp add --transport http never-twice https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a
 ```
 
-Then run `/mcp` in a session, choose **precedent**, and sign in.
+Then run `/mcp` in a session, choose **never-twice**, and sign in.
 
 **Cursor** (MCP settings → add server):
 
 ```json
 {
   "mcpServers": {
-    "precedent": { "url": "https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a" }
+    "never-twice": { "url": "https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a" }
   }
 }
 ```
@@ -47,7 +47,7 @@ Then run `/mcp` in a session, choose **precedent**, and sign in.
 ```json
 {
   "servers": {
-    "precedent": { "type": "http", "url": "https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a" }
+    "never-twice": { "type": "http", "url": "https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a" }
   }
 }
 ```
@@ -56,7 +56,7 @@ Then run `/mcp` in a session, choose **precedent**, and sign in.
 
 ## 3. Sign in
 
-The first connection opens an OAuth 2.1 consent screen. Pick the site (only sites where Precedent is installed and the admin turned the tools on are listed), review the scopes and tools, and approve.
+The first connection opens an OAuth 2.1 consent screen. Pick the site (only sites where Never Twice is installed and the admin turned the tools on are listed), review the scopes and tools, and approve.
 
 <!-- Screenshot: docs/img/mcp-consent.png -->
 

@@ -40,7 +40,7 @@ async function run(name: string, fn: () => Promise<unknown>) {
   } catch (e) {
     if (e instanceof ActionError) return { error: e.message };
     console.error(`${name} failed`, e);
-    return { error: 'Precedent could not complete that just now. Try again in a moment.' };
+    return { error: 'Never Twice could not complete that just now. Try again in a moment.' };
   }
 }
 

@@ -8,6 +8,8 @@ type Card = {
   id: string; kind: 'decision' | 'lesson' | 'constraint'; status: string; title: string; statement: string;
   rationale?: string; docRef?: string; ref?: string; decidedAt: string;
   source: { type: string; url: string; title: string; label?: string };
+  /** Payments incident types this guardrail is about, e.g. "Duplicate charge". */
+  incidentTypes?: string[];
 };
 type PanelAlert = {
   id: string;
@@ -26,7 +28,7 @@ type PanelData = { issueKey: string; checkedAt: string; alerts: PanelAlert[]; ad
 
 const TYPE_LABEL: Record<AlertType, string> = { conflict: 'Conflict', 'repeat-incident': 'Repeat incident', related: 'Related' };
 const COUNT_LABEL: Record<AlertType, [string, string]> = {
-  conflict: ['conflict', 'conflicts'], 'repeat-incident': ['repeat incident', 'repeat incidents'], related: ['related decision', 'related decisions'],
+  conflict: ['conflict', 'conflicts'], 'repeat-incident': ['repeat incident', 'repeat incidents'], related: ['related guardrail', 'related guardrails'],
 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const date = (iso: string) => {
@@ -99,6 +101,7 @@ function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: Act }) {
       <div className="head">
         <span className={`lozenge ${a.type}`}>{TYPE_LABEL[a.type]}</span>
         {a.state !== 'open' ? <span className="lozenge state">{a.state}</span> : null}
+        {(p.incidentTypes ?? []).slice(0, 2).map((t) => <span className="chip" key={t}>{t}</span>)}
         <span className="source">{sourceLabel(p)}</span>
       </div>
       {a.verdict && !resolved ? <p className="verdict">{a.verdict}</p> : null}
@@ -204,14 +207,14 @@ function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: Act }) {
   );
 }
 
-/** "2 past decisions to look at: 1 conflict and 1 repeat incident." Counted by type, never lumped together. */
+/** "2 guardrails to check: 1 repeat incident and 1 conflict." Counted by type, never lumped together; repeats first. */
 function summaryOf(open: PanelAlert[]) {
-  const order: AlertType[] = ['conflict', 'repeat-incident', 'related'];
+  const order: AlertType[] = ['repeat-incident', 'conflict', 'related'];
   const parts = order
     .map((t) => [t, open.filter((a) => a.type === t).length] as const)
     .filter(([, n]) => n > 0)
     .map(([t, n]) => `${n} ${COUNT_LABEL[t][n === 1 ? 0 : 1]}`);
-  return { head: `${open.length} past ${open.length === 1 ? 'decision' : 'decisions'}`, tail: listJoin(parts) };
+  return { head: `${open.length} ${open.length === 1 ? 'guardrail' : 'guardrails'}`, tail: listJoin(parts) };
 }
 
 export function Panel() {
@@ -225,7 +228,7 @@ export function Panel() {
     try {
       setData((await invoke<PanelData>('getPanel')) as PanelData);
     } catch {
-      setError('Couldn’t check this issue against the decision ledger.');
+      setError('Couldn’t check this issue against past incidents and guardrails.');
     }
   }, []);
   useEffect(() => void load(), [load]);
@@ -246,7 +249,7 @@ export function Panel() {
 
   if (!data && !error) {
     return (
-      <div className="wrap" role="status" aria-busy="true" aria-label="Checking past decisions">
+      <div className="wrap" role="status" aria-busy="true" aria-label="Checking past incidents and guardrails">
         <div className="skeleton short" />
         <div className="skeleton" />
       </div>
@@ -283,18 +286,18 @@ export function Panel() {
         <p className="summary" role="status">
           {open.length ? (
             <>
-              <strong>{sum.head}</strong> to look at: {sum.tail}.
+              <strong>{sum.head}</strong> to check: {sum.tail}.
             </>
           ) : (
-            <>All precedents for this work item are acknowledged.</>
+            <>All guardrails for this work item are acknowledged.</>
           )}
         </p>
       ) : (
         <div className="empty" role="status">
           <span className="tick" aria-hidden>✓</span>
           <span>
-            <strong>No conflicting decisions.</strong> Nothing in the ledger matches this work item. Precedent checks it again
-            whenever it changes.
+            <strong>No repeat incidents or guardrail conflicts.</strong> Nothing in the ledger matches this work item. Never Twice
+            checks it again whenever it changes.
           </span>
         </div>
       )}
