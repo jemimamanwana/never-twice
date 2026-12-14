@@ -1,0 +1,26 @@
+# Never Twice for Bitbucket: a separate Forge app (Forge apps can combine only Jira and Confluence).
+# It shares the payment-code checkers in ../../src/code with the Jira app and makes no network calls
+# outside Bitbucket: rules come from .nevertwice/guardrails.json, exported from Never Twice HQ.
+modules:
+  bitbucket:mergeCheck:
+    - key: never-twice-merge-check
+      function: merge-check
+      name: Never Twice
+      description: Blocks merges that would repeat a past payments incident or break a
+        guardrail (retry without an idempotency key, unsigned webhooks, card
+        numbers in logs, protected paths) until a listed approver approves.
+      triggers:
+        - on-code-pushed
+        - on-reviewer-status-changed
+        - on-merge
+  function:
+    - key: merge-check
+      handler: index.mergeCheck
+app:
+  id: ari:cloud:ecosystem::app/45c77f88-e8b9-460f-a1a8-1619da820d99
+  runtime:
+    name: nodejs24.x
+permissions:
+  scopes:
+    - read:pullrequest:bitbucket # PR, diff, comments (POST comments needs only this scope per the scope lookup)
+    - read:repository:bitbucket # the guardrails file on the target branch

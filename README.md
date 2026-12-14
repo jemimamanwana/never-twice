@@ -68,6 +68,10 @@ Attach the gate: Jira settings → Issues → Workflows → the PAY workflow →
 
 Example: *This would repeat INC-12 (sev-1, duplicate charges to customers). Retry added around a payment call without an idempotency key in src/payments/charge.ts:6. Needs sign-off from Head of Payments.* Tests run on real `git diff` output recorded by `scripts/fixtures/record-diffs.sh` (Node, Python, Java; flagged and clean cases).
 
+### Never Twice for Bitbucket (merge check)
+
+A second Forge app in `apps/bitbucket/` (Forge apps can combine only Jira and Confluence, so Bitbucket needs its own app id). Its `bitbucket:mergeCheck` runs on push, on reviewer approval and on merge, with the **same** checkers (`src/code/`). Rules come from `.nevertwice/guardrails.json` on the pull request's target branch, exported from Never Twice HQ (*Export guardrails for Bitbucket*), so it makes no network calls outside Bitbucket and both apps stay Runs on Atlassian. A failing check cites the incident and links back to its source; an approval from a listed approver is the sign-off. Setup: [`apps/bitbucket/INSTALL.md`](apps/bitbucket/INSTALL.md).
+
 ## Rovo agent and MCP tools
 
 Five actions, shared by the **Never Twice** Rovo agent and the `rovo:mcp` server (Preview):
@@ -142,6 +146,7 @@ Measured on the dev site from the app's own logs (`npm run timings`): every hand
 | The gate blocks In Progress/Done only on open repeat-incident or conflict alerts, and fails open | `src/signoff/gate.ts`, `validateTransition` in `src/index.ts` | "Jira workflow gate" suite |
 | Only approvers sign off sev-1 guardrails; every sign-off has a reason, role and time | `src/signoff/policy.ts`, `setAlertState`/`overrideAlert` in `src/index.ts` | "sign-off authority" and "sign-off records" suites |
 | Code checkers flag retries without idempotency keys, unsigned webhooks, card numbers in logs and protected paths, and pass the fixed versions | `src/code/checkers.ts` | `test/code.test.ts` (recorded diffs in `test/fixtures/diffs/`) |
+| The Bitbucket merge check reads rules from the target branch, blocks with the incident cited, comments once per commit, and passes on a listed approver's approval | `apps/bitbucket/src/check.ts` | `test/bitbucket.test.ts` |
 | The panel has no axe violations in any state | `static/panel/src/Panel.tsx` | `static/panel/test/panel.a11y.test.tsx` |
 
 ## Security

@@ -1,0 +1,2 @@
+# Recorded git diffs: byte-exact, never converted to CRLF
+test/fixtures/diffs/*.diff -text
