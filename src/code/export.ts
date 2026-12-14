@@ -4,10 +4,24 @@ import { CHECKERS, CHECKER_TYPES, type CheckerId, type ProtectedPath } from './c
 import { RULES_VERSION, sortGuardrails, type RuleApprover, type RuleGuardrail, type RulesFile } from './rules';
 import { mergeGuardrails } from '../ingest/guardrail';
 import { incidentTypesOf } from '../shared/payments';
+import { sourceKeyOf } from '../ledger/store';
 import type { Precedent } from '../shared/types';
 
-/** One entry per document (INC-12 is one guardrail, however many lessons it has). */
-const docOf = (p: Precedent) => p.guardrail?.incident ?? p.docRef ?? p.source.id.split('#')[0]!;
+/** The Jira work item a precedent came from ("PAY-1"), if it came from Jira. */
+const jiraKey = (p: Precedent) => sourceKeyOf(p).match(/^(?:jira|manual):([A-Z][A-Z0-9_]+-\d+)$/)?.[1];
+
+/** One entry per document (INC-12 is one guardrail, however many lessons it has); a Jira thread is its key. */
+const docOf = (p: Precedent) => p.guardrail?.incident ?? p.docRef ?? jiraKey(p) ?? sourceKeyOf(p);
+
+/**
+ * Where a rule links back to: the Jira incident for an incident (people act on the issue, the
+ * postmortem is one click from it), the source comment or issue for a Jira decision, else the page.
+ */
+function linkOf(group: Precedent[], lead: Precedent, incident: boolean, site: string): string {
+  const fromJira = group.find((p) => jiraKey(p) && (!incident || p.guardrail));
+  if (fromJira) return incident ? `${site.replace(/\/+$/, '')}/browse/${jiraKey(fromJira)}` : fromJira.source.url;
+  return lead.source.url;
+}
 
 export function guardrailsFromLedger(
   ps: Precedent[],
@@ -33,7 +47,7 @@ export function guardrailsFromLedger(
       title: lead.title, statement: lead.statement,
       ...(g?.severity ? { severity: g.severity } : {}),
       ...(g?.impact ? { impact: g.impact } : {}),
-      incidentTypes: types, checkers, url: lead.source.url,
+      incidentTypes: types, checkers, url: linkOf(group, lead, incident, o.site),
     });
   }
   return {
