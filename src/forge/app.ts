@@ -5,7 +5,10 @@ import { checkWorkItem, type EngineDeps } from '../engine/engine';
 import { ShardedIndexStore } from '../engine/indexStore';
 import { DEFAULT_SETTINGS, parseSettings, type EngineSettings } from '../engine/settings';
 import { workItemFromApi } from '../ingest/api';
+import { mergeGuardrails } from '../ingest/guardrail';
 import { DEFAULT_SCOPE, parseScope, type IngestScope } from '../ingest/scope';
+import { parseApprovers, type Approver } from '../signoff/policy';
+import type { Guardrail, Precedent } from '../shared/types';
 import type { AtlassianClient } from '../ingest/sources';
 import { IndexingStore } from '../ledger/indexingStore';
 import { forgeClient } from './client';
@@ -14,6 +17,7 @@ import { KvsLedgerStore } from './kvsStore';
 
 const SETTINGS_KEY = 'settings';
 const SCOPE_KEY = 'ingest-scope';
+const APPROVERS_KEY = 'approvers';
 
 export const ledgerStore = () => new KvsLedgerStore();
 export const indexStore = () => new ShardedIndexStore(forgeKeyValue);
@@ -47,6 +51,27 @@ export async function saveScope(input: unknown) {
   const s = parseScope(input);
   await kvs.set(SCOPE_KEY, s);
   return s;
+}
+
+/** Who can sign off sev-1 guardrails. Empty (the default) means anyone can, with a reason. */
+export async function loadApprovers(): Promise<Approver[]> {
+  try {
+    return parseApprovers((await kvs.get(APPROVERS_KEY)) ?? []);
+  } catch {
+    return []; // a bad stored list must not lock everyone out
+  }
+}
+
+export async function saveApprovers(input: unknown) {
+  const list = parseApprovers(input);
+  await kvs.set(APPROVERS_KEY, list);
+  return list;
+}
+
+/** The guardrail behind an alert: its lead precedent and supporting evidence, merged (postmortem + issue). */
+export async function alertGuardrail(a: Pick<StoredAlert, 'precedentId' | 'supporting'>, get: (id: string) => Promise<Precedent | undefined> = (id) => ledgerStore().get(id)): Promise<Guardrail | undefined> {
+  const ps = await Promise.all([a.precedentId, ...(a.supporting ?? []).map((s) => s.precedentId)].map(get));
+  return mergeGuardrails(ps.map((p) => p?.guardrail));
 }
 
 /** Runs ledger writes through an IndexingStore and applies the resulting changes to the BM25 index. */

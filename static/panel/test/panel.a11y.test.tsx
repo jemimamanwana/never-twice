@@ -94,4 +94,34 @@ describe('issue panel accessibility (axe)', () => {
     expect(screen.getByLabelText('New decision')).toBeTruthy();
     await check('override form');
   });
+
+  it('acknowledge asks for a reason before it saves', async () => {
+    await mount(alerts);
+    fireEvent.click(screen.getAllByText('Acknowledge')[0]);
+    const save = screen.getAllByText('Acknowledge').find((b) => b.closest('.form'))! as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Why it’s safe to go ahead'), { target: { value: 'Server-side only, same idempotency key.' } });
+    expect(save.disabled).toBe(false);
+    await check('acknowledge form');
+  });
+
+  it('sev-1 guardrail for a non-approver: impact, owner, and only Request sign-off', async () => {
+    const inc = {
+      ...alerts.alerts[1], verdict: 'This would repeat INC-12 (sev-1, duplicate charges to customers).', needsSignoff: true,
+      guardrail: { incident: 'INC-12', severity: 'sev-1', impact: '1,312 customers charged twice; R 418,920 refunded', owner: ['Thandi Mokoena'], incidentTypes: ['Duplicate charge'] },
+    };
+    await mount({ ...alerts, alerts: [inc], viewer: {}, approverRoles: ['Head of Payments', 'Risk & Compliance'] });
+    expect(screen.getByText('1,312 customers charged twice; R 418,920 refunded')).toBeTruthy();
+    expect(screen.getByText(/needs sign-off from Head of Payments or Risk & Compliance/)).toBeTruthy();
+    expect(screen.getByText('Request sign-off')).toBeTruthy();
+    expect(screen.queryByText('Acknowledge')).toBeNull();
+    expect(screen.queryByText('Override')).toBeNull();
+    await check('sign-off needed');
+  });
+
+  it('shows who signed off, in what role, and why', async () => {
+    const acked = { ...alerts.alerts[0], state: 'acknowledged', resolution: { by: 'a', note: 'Server-side only, same key.', at: '2026-12-15T10:00:00.000Z', name: 'Lerato Nkosi', role: 'Head of Payments' } };
+    await mount({ ...alerts, alerts: [acked] });
+    expect(screen.getByText('Acknowledged by Lerato Nkosi (Head of Payments), 15 Dec 2026: Server-side only, same key.')).toBeTruthy();
+  });
 });

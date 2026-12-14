@@ -3,6 +3,7 @@
 
 import { isGeneratedPage } from '../adr/page';
 import { fields, flatten, type AdfNode, type TextBlock } from './adf';
+import { buildGuardrail, impactLine } from './guardrail';
 import { buildCandidate, sentenceFragment } from './candidate';
 import { classifySentence, cleanStatement, splitSentences } from './patterns';
 import { docRefs, parseDate, shortTitle } from '../shared/text';
@@ -26,6 +27,7 @@ const NARRATIVE = /^(context|background|timeline|summary|impact|action items?|ra
 const RATIONALE = /^(rationale|why)\b/i;
 const ROOT_CAUSE = /^root cause\b/i;
 const LESSONS = /^(lessons?( learned| learnt)?|what we learned|takeaways)\b/i;
+const SUMMARY = /^(summary|impact|what happened)\b/i;
 
 export function pageKind(title: string, f: ReturnType<typeof fields>): PageKind {
   if (/post-?mortem|incident review|\bPIR\b/i.test(title) || f.has('incident')) return 'postmortem';
@@ -100,12 +102,19 @@ export function extractConfluencePage(page: ConfluencePageInput): Candidate[] {
   });
 
   if (kind === 'postmortem') {
+    const incident = f.get('incident')?.value.match(/\bINC-\d+\b/i)?.[0].toUpperCase() ?? (docRef?.startsWith('INC-') ? docRef : undefined);
+    const impact = impactLine(f.get('impact')?.value, sectionText(SUMMARY));
     for (const b of blocks.filter((x) => x.kind !== 'heading' && LESSONS.test(x.section))) {
       const statement = b.text.replace(/^lesson:\s*/i, '');
+      const title = shortTitle(statement);
       out.push(buildCandidate({
-        ...base, kind: 'lesson', title: shortTitle(statement), statement,
+        ...base, kind: 'lesson', title, statement,
         rationale: rootCause ? `Root cause: ${rootCause}` : undefined, confidence: 0.85,
         fragment: sentenceFragment(b.text), excerpt: b.text,
+        guardrail: buildGuardrail({
+          incident, severity: f.get('severity')?.value, impact, declaredType: f.get('incident type')?.value,
+          text: `${page.title}\n${statement}`, owner: { accountIds: who.ids, names: who.names }, statement,
+        }),
       }));
     }
     return out; // postmortem narrative (timeline, actions) is evidence, not policy

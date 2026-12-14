@@ -126,3 +126,8 @@ body { margin: 0; background: transparent; }
 .actions { flex-wrap: nowrap; align-items: center; }
 .subtle-link { color: var(--ds-text-subtle, #44546f); font-size: 14px; padding: 6px 4px; }
 .subtle-link:disabled { opacity: 0.5; cursor: not-allowed; text-decoration: none; }
+
+.guardrail { display: grid; grid-template-columns: max-content 1fr; gap: 2px var(--ds-space-100, 8px); margin: var(--ds-space-050, 4px) 0; font-size: 12px; }
+.guardrail dt { color: var(--ds-text-subtle, #44546f); }
+.guardrail dd { margin: 0; color: var(--ds-text, #172b4d); }
+.signoff { color: var(--ds-text-warning, #a54800); }

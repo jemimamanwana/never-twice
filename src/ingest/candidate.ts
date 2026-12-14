@@ -31,8 +31,13 @@ export function buildCandidate(b: Build): Candidate {
   ];
   const relatedIssueKeys = [...new Set([...(b.relatedIssueKeys ?? []), ...issueKeys(`${b.statement} ${b.rationale ?? ''}`)])];
   // Hash only what changes the meaning of the record, so cosmetic edits elsewhere don't rewrite it.
+  // The guardrail is appended only when present: records without one keep their old hash (no churn),
+  // and lessons stored before guardrails existed get rewritten with one on their next ingest.
   const contentHash = sha(
-    JSON.stringify([b.kind, b.statement, b.rationale ?? '', b.status ?? '', b.decidedAt, b.decidedBy, b.deciderNames, b.supersedesRef ?? null, b.scope, b.docRef ?? '']),
+    JSON.stringify([
+      b.kind, b.statement, b.rationale ?? '', b.status ?? '', b.decidedAt, b.decidedBy, b.deciderNames, b.supersedesRef ?? null, b.scope, b.docRef ?? '',
+      ...(b.guardrail ? [b.guardrail] : []),
+    ]),
   );
   return {
     kind: b.kind,
@@ -50,6 +55,7 @@ export function buildCandidate(b: Build): Candidate {
     supersedesRef: b.supersedesRef,
     docRef: b.docRef,
     relatedIssueKeys,
+    ...(b.guardrail ? { guardrail: b.guardrail } : {}),
     confidence: b.confidence,
   };
 }
