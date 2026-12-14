@@ -68,12 +68,22 @@ const q = (o: Record<string, string | number | undefined>) =>
 // ---------------------------------------------------------------- Confluence
 
 async function ensureSpace(): Promise<string | undefined> {
-  const found = await api('GET', `/wiki/api/v2/spaces${q({ keys: SPACE.key })}`);
-  if (found.results?.[0]) return found.results[0].id;
+  const found = await api('GET', `/wiki/api/v2/spaces${q({ keys: SPACE.key, 'description-format': 'plain' })}`);
+  const existing = found.results?.[0];
+  if (existing) {
+    // Older seeds named the space without the "fictional demo" label; bring it up to date.
+    if (existing.name !== SPACE.name || existing.description?.plain?.value !== SPACE.description) {
+      log(`update space ${SPACE.key} name and description`);
+      stats.updated++;
+      // v2 has no space update; v1 does.
+      await write('PUT', `/wiki/rest/api/space/${SPACE.key}`, { name: SPACE.name, description: { plain: { value: SPACE.description, representation: 'plain' } } });
+    } else stats.unchanged++;
+    return existing.id;
+  }
   log(`create space ${SPACE.key}`);
   stats.created++;
   if (DRY) return undefined;
-  const description = { value: 'Decisions, ADRs, postmortems and meeting notes for Kopano Pay engineering.', representation: 'plain' };
+  const description = { value: SPACE.description, representation: 'plain' };
   try {
     return (await api('POST', '/wiki/api/v2/spaces', { key: SPACE.key, name: SPACE.name, description })).id;
   } catch (e) {
@@ -109,7 +119,7 @@ async function upsertPage(spaceId: string | undefined, title: string, adf: Block
   const current = await api('GET', `/wiki/api/v2/pages/${existing.id}`);
   await write('PUT', `/wiki/api/v2/pages/${existing.id}`, {
     id: existing.id, status: 'current', title, body,
-    version: { number: current.version.number + 1, message: 'Precedent seed update' },
+    version: { number: current.version.number + 1, message: 'Seed update' },
   });
   if (prop) await write('PUT', `/wiki/api/v2/pages/${existing.id}/properties/${prop.id}`, { key: PROP_KEY, value: { hash }, version: { number: prop.version.number + 1 } });
   else await write('POST', `/wiki/api/v2/pages/${existing.id}/properties`, { key: PROP_KEY, value: { hash } });
@@ -119,7 +129,12 @@ async function upsertPage(spaceId: string | undefined, title: string, adf: Block
 
 async function ensureProject(): Promise<boolean> {
   try {
-    await api('GET', `/rest/api/3/project/${PROJECT.key}`);
+    const existing = await api('GET', `/rest/api/3/project/${PROJECT.key}`);
+    if (existing.name !== PROJECT.name || (existing.description ?? '') !== PROJECT.description) {
+      log(`update project ${PROJECT.key} name and description`);
+      stats.updated++;
+      await write('PUT', `/rest/api/3/project/${PROJECT.key}`, { name: PROJECT.name, description: PROJECT.description });
+    }
     return true;
   } catch (e) {
     if (!(e instanceof HttpError) || e.status !== 404) throw e;
@@ -129,7 +144,7 @@ async function ensureProject(): Promise<boolean> {
   if (DRY) return false;
   const me = await api('GET', '/rest/api/3/myself');
   await api('POST', '/rest/api/3/project', {
-    key: PROJECT.key, name: PROJECT.name, projectTypeKey: 'software',
+    key: PROJECT.key, name: PROJECT.name, description: PROJECT.description, projectTypeKey: 'software',
     projectTemplateKey: 'com.pyxis.greenhopper.jira:gh-simplified-kanban-classic',
     leadAccountId: me.accountId, assigneeType: 'UNASSIGNED',
   });

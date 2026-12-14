@@ -17,6 +17,7 @@ const card = (over: Record<string, unknown> = {}) => ({
   statement: 'Clients must not retry card payments automatically.', rationale: 'Duplicate charges in INC-12.',
   docRef: 'ADR-007', ref: 'ADR-007', decidedAt: '2026-03-14T00:00:00.000Z',
   source: { type: 'confluence', url: 'https://example.atlassian.net/wiki/x', title: 'ADR-007: No client-side automatic payment retries', label: 'ADR-007 · No client-side automatic payment retries' },
+  incidentTypes: ['Retry without idempotency key'],
   ...over,
 });
 const people = [{ name: 'Thandi Mokoena' }, { name: 'Kagiso Dube', avatarUrl: 'https://example.com/a.png' }];
@@ -62,7 +63,7 @@ describe('issue panel accessibility (axe)', () => {
 
   it('empty state', async () => {
     await mount({ issueKey: 'PAY-42', checkedAt: '', alerts: [] });
-    expect(screen.getByText(/No conflicting decisions/)).toBeTruthy();
+    expect(screen.getByText(/No repeat incidents or guardrail conflicts/)).toBeTruthy();
     await check('empty');
   });
 

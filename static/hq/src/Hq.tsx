@@ -1,4 +1,4 @@
-// Precedent HQ (jira:globalPage): what the ledger holds and what it has caught.
+// Never Twice HQ (jira:globalPage): what the ledger holds and what it has caught.
 import { invoke, router } from '@forge/bridge';
 import { token } from '@atlaskit/tokens';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -101,7 +101,7 @@ export function Hq() {
     try {
       setData((await invoke<HqData>('getHq')) as HqData);
     } catch {
-      setError('Couldn’t load Precedent HQ. Try again in a moment.');
+      setError('Couldn’t load Never Twice HQ. Try again in a moment.');
     }
   }, []);
 
@@ -127,7 +127,7 @@ export function Hq() {
 
   return (
     <main style={{ fontFamily: token('font.family.body', 'system-ui, sans-serif'), color: t.text, padding: token('space.300', '24px'), maxWidth: 960 }}>
-      <h1 style={{ marginTop: 0, fontSize: 24 }}>Precedent HQ</h1>
+      <h1 style={{ marginTop: 0, fontSize: 24 }}>Never Twice HQ</h1>
       <p style={{ color: t.subtle, marginTop: -8 }}>Your team’s decisions and incident lessons, and the work they’ve stopped from repeating history.</p>
 
       {error ? (
@@ -169,7 +169,7 @@ export function Hq() {
           {!rows && !rowsError ? <div aria-busy="true" role="status" aria-label="Loading decisions"><Skeleton /><Skeleton w="80%" /><Skeleton w="90%" /></div> : null}
           {rows && rows.length === 0 ? (
             <p role="status" style={{ color: t.subtle }}>
-              {filter.query ? <>No recorded decision matches “{filter.query}”. Record one from any work item, or ask the Precedent agent in Rovo.</> : <>Nothing matches these filters.</>}
+              {filter.query ? <>No recorded decision matches “{filter.query}”. Record one from any work item, or ask the Never Twice agent in Rovo.</> : <>Nothing matches these filters.</>}
             </p>
           ) : null}
           {rows && rows.length ? (
@@ -183,7 +183,7 @@ export function Hq() {
         <section aria-labelledby="recent-h" style={box}>
           <h2 id="recent-h" style={{ fontSize: 16, margin: '0 0 8px' }}>Recent alerts</h2>
           {!data && !error ? <><Skeleton /><Skeleton w="60%" /></> : null}
-          {data && data.recent.length === 0 ? <p style={{ color: t.subtle, margin: 0 }}>No alerts yet. Precedent checks every work item when it’s created or edited.</p> : null}
+          {data && data.recent.length === 0 ? <p style={{ color: t.subtle, margin: 0 }}>No alerts yet. Never Twice checks every work item when it’s created or edited.</p> : null}
           <ul style={{ margin: 0, padding: 0 }}>
             {data?.recent.map((a) => (
               <li key={`${a.issueKey}-${a.at}-${a.ref}`} style={{ listStyle: 'none', padding: '8px 0', borderTop: `1px solid ${t.border}` }}>

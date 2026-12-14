@@ -1,14 +1,27 @@
-// Confluence space KPENG for the fictional fintech "Kopano Pay".
+// Confluence space KPENG for the fictional fintech "Kopano Pay". Every page opens with a notice
+// saying the company is invented (DEMO_NOTICE).
 // Decision dates live in the page content ("Date:" field), because Confluence does not let
 // us backdate page creation. Extractors must read the field, not the page's createdAt.
-import { bullets, decisions, doc, field, h, p, text, type Block } from './adf.js';
+import { bullets, decisions, DEMO_NOTICE, doc, field, h, infoPanel, p, text, type Block } from './adf.js';
 import type { Who } from './personas.js';
 
 export type SeedPage = { title: string; body: Block };
 
-export const SPACE = { key: 'KPENG', name: 'Kopano Pay Engineering' };
+export const SPACE = {
+  key: 'KPENG',
+  name: 'Kopano Pay Engineering (fictional demo)',
+  description: 'Decisions, ADRs, postmortems and meeting notes for Kopano Pay engineering. Kopano Pay is a fictional company, made up to demonstrate the Never Twice app.',
+};
 
-export const pages = (who: Who): SeedPage[] => [
+/** The notice goes first, before the "Status:"/"Date:" fields the extractors read. */
+const withNotice = (pg: SeedPage): SeedPage => ({
+  ...pg,
+  body: { ...pg.body, content: [infoPanel(p(DEMO_NOTICE)), ...((pg.body.content as Block[]) ?? [])] },
+});
+
+export const pages = (who: Who): SeedPage[] => content(who).map(withNotice);
+
+const content = (who: Who): SeedPage[] => [
   {
     title: 'ADR-007: No client-side automatic payment retries',
     body: doc(
@@ -16,6 +29,7 @@ export const pages = (who: Who): SeedPage[] => [
       field('Date', '14 Mar 2026'),
       field('Deciders', [who('thandi'), text(', '), who('kagiso')]),
       field('Components', 'payments-gateway, mobile-app'),
+      field('Guards against', 'Retry without idempotency key, duplicate charge'),
       h(2, 'Context'),
       p('On 2 Mar 2026 the checkout client retried card authorisations automatically when the gateway timed out. Some of those first attempts had in fact succeeded, so customers were charged twice (see Postmortem INC-12).'),
       h(2, 'Decision'),
@@ -40,8 +54,10 @@ export const pages = (who: Who): SeedPage[] => [
       field('Severity', 'SEV-1'),
       field('Incident lead', who('thandi')),
       field('Components', 'payments-gateway, mobile-app'),
+      field('Incident type', 'Duplicate charge, caused by a retry without idempotency key'),
+      field('Knock-on effects', 'Chargeback spike, reconciliation break, settlement delay'),
       h(2, 'Summary'),
-      p('For 47 minutes, 1,312 customers were charged twice for a single purchase. Total duplicated value: R 418,920. All duplicates were refunded within 3 days.'),
+      p('For 47 minutes, 1,312 customers were charged twice for a single purchase. Total duplicated value: R 418,920. All duplicates were refunded within 3 days. Chargebacks on the affected cards spiked the following week, and merchant settlement ran a day late while finance cleared the reconciliation break.'),
       h(2, 'Timeline'),
       bullets([
         '09:02 Acquirer latency rises; authorisation calls start timing out after 8s.',
@@ -68,6 +84,7 @@ export const pages = (who: Who): SeedPage[] => [
       field('Date', '28 Jan 2026'),
       field('Deciders', [who('lerato'), text(', '), who('thandi')]),
       field('Components', 'payments-gateway, notifications'),
+      field('Guards against', 'Webhook signature failure, forged settlement events'),
       h(2, 'Context'),
       p('Partners notify us of settlement and refund events by webhook. An unsigned endpoint lets anyone forge a "payment settled" event.'),
       h(2, 'Decision'),
@@ -88,6 +105,7 @@ export const pages = (who: Who): SeedPage[] => [
       field('Date', '9 Dec 2025'),
       field('Deciders', [who('kagiso'), text(', '), who('thandi')]),
       field('Components', 'ledger'),
+      field('Guards against', 'Reconciliation break'),
       h(2, 'Context'),
       p('The ledger needs double-entry integrity, multi-row transactions and strong consistency. We compared Postgres 16 and MongoDB 7.'),
       h(2, 'Decision'),
@@ -125,6 +143,7 @@ export const pages = (who: Who): SeedPage[] => [
       field('Date', '3 Nov 2025'),
       field('Deciders', [who('kagiso')]),
       field('Components', 'ledger, payments-gateway'),
+      field('Guards against', 'Reconciliation break'),
       h(2, 'Decision'),
       decisions('adr-003', ['Amounts are stored and sent as integer minor units (cents) with an ISO 4217 currency code. Never use floats for money.']),
       h(2, 'Rationale'),
@@ -138,6 +157,7 @@ export const pages = (who: Who): SeedPage[] => [
       field('Date', '19 Jan 2026'),
       field('Deciders', [who('neo'), text(', '), who('lerato')]),
       field('Components', 'mobile-app'),
+      field('Guards against', 'PCI scope change'),
       h(2, 'Decision'),
       decisions('adr-005', [
         'The mobile app never stores PAN, CVV or expiry on the device, not even encrypted.',

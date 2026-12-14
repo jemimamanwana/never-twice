@@ -61,7 +61,7 @@ describe('action handlers', () => {
   it('reports unexpected failures without internals', async () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const out: any = await searchDecisionsAction({ query: 'retries' }); // makeEngineDeps mock returns undefined → crash inside
-    expect(out).toEqual({ error: 'Precedent could not complete that just now. Try again in a moment.' });
+    expect(out).toEqual({ error: 'Never Twice could not complete that just now. Try again in a moment.' });
     spy.mockRestore();
   });
 });

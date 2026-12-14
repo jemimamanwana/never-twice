@@ -2,7 +2,12 @@
 // (`seed-<id>`), which is how the seed finds it again on re-runs.
 import type { PersonaId } from './personas.js';
 
-export const PROJECT = { key: 'PAY', name: 'Kopano Pay' };
+export const PROJECT = {
+  key: 'PAY',
+  // The name shows in every issue's breadcrumb, so every Jira demo screen says the company is invented.
+  name: 'Kopano Pay (fictional demo)',
+  description: 'Kopano Pay is a fictional company, invented to demonstrate the Never Twice app. Any resemblance to a real business is a coincidence.',
+};
 export const COMPONENTS = ['payments-gateway', 'ledger', 'notifications', 'mobile-app'] as const;
 export type Component = (typeof COMPONENTS)[number];
 

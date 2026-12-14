@@ -78,7 +78,7 @@ const inputStyle = {
   border: `2px solid ${token('color.border.input', '#8590A2')}`, background: token('color.background.input', '#FFFFFF'), color: token('color.text', '#172B4D'),
 };
 
-/** Which spaces and projects Precedent reads. Kept as text while editing; the server validates and normalises. */
+/** Which spaces and projects Never Twice reads. Kept as text while editing; the server validates and normalises. */
 function ScopeForm() {
   const [spaces, setSpaces] = useState<string | null>(null);
   const [projects, setProjects] = useState('');
@@ -228,7 +228,7 @@ export function App() {
             <SettingsForm />
           </section>
           <section style={card}>
-            <h3 style={{ marginTop: 0 }}>What Precedent reads</h3>
+            <h3 style={{ marginTop: 0 }}>What Never Twice reads</h3>
             <p style={{ color: token('color.text.subtle', '#44546F'), marginTop: 0 }}>
               Only these spaces and projects feed the ledger. Everything else on the site is ignored by rescans and by the live triggers.
             </p>

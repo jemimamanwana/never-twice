@@ -1,4 +1,6 @@
-# PRECEDENT — Build Spec (Codegeist 2026)
+# NEVER TWICE — Build Spec (Codegeist 2026)
+
+> Formerly *Precedent*. Positioning changed on 14 Dec 2026; the engine did not. See §1 and `NEVER_TWICE_PLAN.md`.
 
 > Read this whole file before writing code. It is the source of truth for this project.
 > Deadline: **Dec 22, 2026 @ 21:00 GMT+1 (22:00 Gaborone time)**. Ship the tiers in order. Never start Tier N+1 while Tier N is broken.
@@ -18,22 +20,33 @@
 
 ## 1. The idea in one line
 
-**Precedent is your team's institutional memory: it stops you from re-arguing settled decisions and repeating past incidents, right where the work happens.**
+**In payments, every incident should only happen once.**
+
+**Never Twice** (formerly *Precedent*; renamed 14 Dec 2026, same engine, same Forge app id) turns postmortems and decisions into live guardrails for payments teams. It catches work that would repeat a past incident or break a guardrail, right where the work happens, with the evidence, who decided, and when. Full plan: `NEVER_TWICE_PLAN.md`.
 
 ### The problem (pitch)
-Teams forget. A decision made in a Confluence ADR in March is invisible to the engineer who opens a ticket in November to undo it. A postmortem says "never do X again", and six months later someone does X. New hires ask "why is it like this?" and nobody remembers. The cost: repeated incidents, wasted sprints, and the same meeting held three times.
+Payments teams pay for forgetting in money. A postmortem says "never retry a charge without an idempotency key"; six months later a new engineer adds a timeout retry and customers are charged twice again. An ADR says every webhook must be signed; a partner onboarding deadline makes "just this once" look reasonable. The cost is concrete: duplicate charges, refunds, chargeback spikes, reconciliation breaks, settlement delays, and a PCI scope that quietly grows.
 
-Atlassian's own challenge statement says Teamwork Graph should give teams *"what's already been decided."* Precedent is that idea, built.
+Atlassian's own challenge statement says Teamwork Graph should give teams *"what's already been decided."* Never Twice is that idea, built for the industry where repeating an incident costs the most.
+
+### Payments vocabulary (use it in UI copy, seed data and the agent prompt)
+Guardrail and incident types: **duplicate charge, chargeback spike, reconciliation break, retry without idempotency key, webhook signature failure, settlement delay, PCI scope change**. Defined in `src/shared/payments.ts` (deterministic phrase rules, tested in `test/payments.test.ts`). A repeat incident always outranks a decision conflict: panel order is repeat-incident → conflict → related.
 
 ### What it does
-1. **Remembers.** It extracts *decisions* and *lessons* from Confluence (decision macros, ADR pages, postmortems) and Jira (comments, resolved incidents) into a structured Decision Ledger, and links each one to people, work and goals.
-2. **Watches.** When someone creates or edits a Jira work item, Precedent checks it against the ledger. If the work conflicts with a past decision or resembles a past incident, it raises a **Precedent Alert** on the issue, with the evidence, who decided, and when.
-3. **Answers.** A Rovo agent ("Precedent") answers *"why did we choose Postgres?"*, *"has this been tried before?"*, *"who knows about payments retries?"*, citing its sources.
-4. **Travels.** The same tools are exposed as an **MCP server**, so a developer in Claude Code or Cursor can ask "has the team decided anything about retries?" *before* writing the code.
+1. **Remembers.** It extracts *decisions* and *lessons* from Confluence (decision macros, ADR pages, postmortems) and Jira (comments, resolved incidents) into a structured ledger of guardrails, and links each one to people, work and goals.
+2. **Watches.** When someone creates or edits a Jira work item, Never Twice checks it against the ledger. If the work would repeat a past incident or conflicts with a past decision, it raises an alert on the issue, with the evidence, who decided, and when.
+3. **Answers.** A Rovo agent ("Never Twice") answers *"would this repeat a past incident?"*, *"why do we sign webhooks?"*, *"who knows about payment retries?"*, citing its sources.
+4. **Travels.** The same tools are exposed as an **MCP server**, so a developer in Claude Code or Cursor can ask "would adding this retry repeat a past incident?" *before* writing the code.
 5. **Captures.** One click (or one chat message) turns a comment or meeting outcome into a proper decision record, with an auto-generated Confluence ADR page.
 
+### Naming rules
+- User- and judge-visible: **Never Twice** (panel, context badge, HQ, settings page, agent, MCP server, README, generated ADR pages).
+- Internal identifiers keep the old name on purpose: module keys (`precedent-panel`, `precedent-agent`, `precedent-mcp`…), action keys (`check-precedent`…), the `precedent` storage entity, the `Precedent` type, `app.rovo.tag: prec`. Renaming them would re-create modules, orphan stored data or change MCP tool ids.
+- The Forge **app name** is set in the Developer Console (app → Settings), not in the manifest. Never run `forge register`: the app id must not change.
+- Generated ADR pages written before the rename say "Recorded with Precedent"; `isGeneratedPage` still accepts it.
+
 ### Category & bonuses
-- **Main category:** Apps for Software Teams
+- **Main category:** Apps for Specialized Industries (payments / financial services). Previously Apps for Software Teams, where decision-memory apps are crowded.
 - **Bonus 1, Best Agents:** `rovo:agent` + reusable `rovo:action`s
 - **Bonus 2, Best app with Atlassian MCP:** `rovo:mcp` exposing the same actions
 - **Bonus 3, Teamwork Graph:** consumes the TWG API to enrich who-knows, related work and goals (the ledger works without it)
@@ -46,7 +59,7 @@ Atlassian's own challenge statement says Teamwork Graph should give teams *"what
 ## 2. Architecture
 
 ```
-                ┌────────────────────────── Forge app "Precedent" (Runs on Atlassian) ──────────────────────────┐
+                ┌───────────────────────── Forge app "Never Twice" (Runs on Atlassian) ─────────────────────────┐
  Jira events ──▶│ triggers ─▶ Ingest pipeline ─▶ Extractors (ADF decision nodes, patterns, postmortem parser)    │
  Confluence ───▶│                                   │                                                           │
                 │                                   ▼                                                           │
@@ -63,7 +76,7 @@ Atlassian's own challenge statement says Teamwork Graph should give teams *"what
                 │  UI: Jira issue panel,    ┌───────┴────────┐                                                  │
                 │  Confluence macro,        ▼                ▼                                                  │
                 │  Jira global page     rovo:agent      rovo:mcp ──▶ Claude Code / Cursor / any MCP client      │
-                │  (dashboard + admin)  "Precedent"                                                             │
+                │  (dashboard + admin)  "Never Twice"                                                           │
                 └────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -144,7 +157,7 @@ Thresholds are configurable on the admin page. Ship sensible defaults, tuned on 
 - [x] Ingestion: Confluence pages (decision nodes, ADR template, postmortem template) and Jira comments and issues. Triggers on create/update plus a manual "Rescan" button. Read the decision date from the content (`Date:` field, decision text), never from page `createdAt`, because seeded and migrated pages can't be backdated.
 - [x] Decision Ledger storage (Forge custom entities, `@forge/kvs`) + BM25 index
 - [x] Precedent Engine + tests + eval
-- [x] **Jira issue panel** ("Precedent"): shows alerts with evidence cards (title, statement, decider avatar, date, source link, reasons). Actions: *Acknowledge*, *Override with new decision* (writes a new Precedent that supersedes the old one), *Dismiss (not relevant)*.
+- [x] **Jira issue panel** ("Never Twice"): shows alerts with evidence cards (title, statement, decider avatar, date, source link, reasons). Actions: *Acknowledge*, *Override with new decision* (writes a new Precedent that supersedes the old one), *Dismiss (not relevant)*.
 - [ ] Optional badge: "⚠ 1 precedent" via `jira:issueContext` with a `status` badge (`jira:issueGlance` is deprecated)
 
 ### TIER 2: Agent + MCP (must be done by **Dec 16**)
@@ -154,7 +167,7 @@ Thresholds are configurable on the admin page. Ship sensible defaults, tuned on 
   - `record-decision(title, statement, rationale, issueKey?, supersedes?)` → creates a Precedent (+ optional ADR page)
   - `explain-why(topic)` → the decision chain over time (including superseded ones), as a timeline
   - `who-knows(topic)` → people ranked by involvement, **computed from ledger data first** (deciders, commenters, assignees on the matching precedents and their related issues). TWG only enriches this result (Tier 3); it must never be required for an answer.
-- [ ] `rovo:agent` "Precedent" with a tight prompt: always cite sources, never invent decisions, say "no recorded decision" when there isn't one, and offer to record one. Add conversation starters: "Why did we choose…", "Has this been tried before?", "Record a decision".
+- [ ] `rovo:agent` "Never Twice" with a tight prompt: always cite sources, never invent decisions, say "no recorded decision" when there isn't one, and offer to record one. Add conversation starters: "Why did we choose…", "Has this been tried before?", "Record a decision".
 - [ ] `rovo:mcp` module exposing the same actions as MCP tools. Document how to connect Claude Code/Cursor to `https://mcp.atlassian.com/forge/<appId>` (external exposure must be enabled by the site admin in Atlassian Administration; document those steps with screenshots).
 
 ### TIER 3: Teamwork Graph + polish (must be done by **Dec 19**)
@@ -163,8 +176,8 @@ Thresholds are configurable on the admin page. Ship sensible defaults, tuned on 
   - Enrich each precedent with related work and goals ("This decision supports goal: *Reduce payment failures 30%*")
   - **Graceful fallback:** if TWG errors, times out, returns nothing, or there's no user context (triggers and scheduled jobs have no `asUser`), return the ledger-only result unchanged. The API is Preview; never crash the panel or fail an action because of it.
 - [ ] **Confluence macro** "Decision Timeline": embed on any page to show the decision history of a topic, with superseded entries struck through
-- [ ] **Jira global page** "Precedent HQ": ledger browser (search and filter by kind/status/project), alert stats (alerts raised, conflicts caught, overrides)
-- [ ] **Jira admin page** "Precedent settings" (`jira:adminPage`): thresholds, sources on/off, rescan. Only one `jira:globalPage` is allowed per app, and admin settings belong here.
+- [ ] **Jira global page** "Never Twice HQ": ledger browser (search and filter by kind/status/project), alert stats (alerts raised, conflicts caught, overrides)
+- [ ] **Jira admin page** "Never Twice settings" (`jira:adminPage`): thresholds, sources on/off, rescan. Only one `jira:globalPage` is allowed per app, and admin settings belong here.
 - [ ] Auto-generate a **Confluence ADR page** when a decision is recorded (template: Context / Decision / Consequences / Status / Links)
 - [ ] Design pass: consistent spacing, Atlassian Design System tokens (`@atlaskit/tokens`), empty states, loading skeletons, dark mode
 
@@ -228,27 +241,27 @@ modules:
     - key: precedent-panel
       resource: panel-ui
       resolver: { function: resolver }
-      title: Precedent
+      title: Never Twice
       icon: resource:panel-ui;icon.svg   # REQUIRED for issuePanel (lint fails without it)
       # Not shown by default: users add it with the app's button under the issue summary, and only users who can edit the issue see it
   jira:issueContext:                     # optional "⚠ 1 precedent" badge. jira:issueGlance is deprecated
     - key: precedent-context
       resource: panel-ui
       resolver: { function: resolver }
-      title: Precedent
-      label: Precedent
+      title: Never Twice
+      label: Never Twice
       status: { type: badge, value: { label: '0' } }   # badge label is a number as a string
       dynamicProperties: { function: context-badge }       # per the docs, Jira first calls it when the context panel is first expanded, then on each collapse
   jira:globalPage:                       # max ONE per app. No top-level route; each sub-page has its own route + title
     - key: precedent-hq
       resource: hq-ui
       resolver: { function: resolver }
-      title: Precedent HQ
+      title: Never Twice HQ
   jira:adminPage:                        # thresholds, sources on/off, rescan
     - key: precedent-settings
       resource: hq-ui
       resolver: { function: resolver }
-      title: Precedent settings
+      title: Never Twice settings
   macro:                                 # NOT confluence:macro
     - key: decision-timeline
       resource: timeline-ui
@@ -280,13 +293,13 @@ modules:
     - key: who-knows             # GET; ledger first, TWG enrichment optional
   rovo:agent:              # GA. name max 30 chars
     - key: precedent-agent
-      name: Precedent
+      name: Never Twice
       prompt: resource:agent-prompt;prompt.txt    # format: resource:<resource-key>;<path inside it>
       conversationStarters: [Why did we choose…, Has this been tried before?, Record a decision]
       actions: [search-decisions, check-precedent, record-decision, explain-why, who-knows]
   rovo:mcp:                # PREVIEW. Max one per app; name max 30 chars; tools = action keys (max 50)
     - key: precedent-mcp
-      name: Precedent MCP
+      name: Never Twice MCP
       tools: [search-decisions, check-precedent, record-decision, explain-why, who-knows]
       # External clients (Claude Code, Cursor) are also PREVIEW: https://mcp.atlassian.com/forge/<app UUID>,
       # OAuth 2.1 consent. A site/org admin must enable it per installation in
@@ -360,13 +373,13 @@ Write `scripts/seed.ts`, run with my API token against my dev site, idempotent. 
 | Time | Shot |
 |---|---|
 | 0:00–0:20 | Hook: "In March this team decided never to auto-retry payments. It cost them duplicate charges. Watch what happens when a new engineer tries it in November." |
-| 0:20–1:10 | Create the retry issue → the Precedent panel lights up: conflict + repeat incident, evidence, decider, date, one click to the ADR |
+| 0:20–1:10 | Create the retry issue → the Never Twice panel lights up: repeat incident (INC-12) first, then the ADR-007 conflict, evidence, decider, date, one click to the ADR |
 | 1:10–1:40 | "Override with new decision": the old ADR is marked superseded, a new ADR page is auto-created, and the timeline updates |
 | 1:40–2:30 | Rovo chat: "Why don't we retry payments?" → cited timeline. "Who knows about webhooks?" → people from Teamwork Graph |
-| 2:30–3:15 | **Claude Code in a terminal** via MCP: dev asks "has the team decided anything about retries before I implement this?" → Precedent tools answer with sources. (Best MCP bonus moment.) |
-| 3:15–3:45 | Confluence Decision Timeline macro + Precedent HQ stats |
+| 2:30–3:15 | **Claude Code in a terminal** via MCP: dev asks "has the team decided anything about retries before I implement this?" → Never Twice tools answer with sources. (Best MCP bonus moment.) |
+| 3:15–3:45 | Confluence Decision Timeline macro + Never Twice HQ stats |
 | 3:45–4:15 | Architecture slide: Runs on Atlassian, deterministic retrieval + Rovo reasoning, eval numbers |
-| 4:15–4:30 | Close: "Teams don't need more meetings. They need memory. Precedent." + bonus categories listed |
+| 4:15–4:30 | Close: "In payments, every incident should only happen once. Never Twice." + bonus categories listed |
 
 Show a live action in the first 15 seconds. Script it. Cut dead air.
 

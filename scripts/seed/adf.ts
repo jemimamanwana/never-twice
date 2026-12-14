@@ -1,6 +1,6 @@
 // Minimal Atlassian Document Format builders. We write ADF (not storage XHTML) so that
 // Confluence pages carry real decisionList/decisionItem nodes, which is what the
-// Precedent extractors parse first.
+// Never Twice extractors parse first.
 import { createHash } from 'node:crypto';
 
 export type Inline = Record<string, unknown>;
@@ -40,5 +40,14 @@ export const decisions = (scope: string, items: (string | Inline[])[]): Block =>
 });
 
 export const doc = (...content: Block[]): Block => ({ type: 'doc', version: 1, content });
+
+/** An info panel. Extractors read its paragraphs like any other, so keep panel text free of decision words. */
+export const infoPanel = (...content: Block[]): Block => ({ type: 'panel', attrs: { panelType: 'info' }, content });
+
+/**
+ * Says on every demo page that the company is invented. Deliberately free of decision words (and so of the app name:
+ * "Never Twice" reads as a rule) and of "Key: value" form, so it can't become a precedent or a field.
+ */
+export const DEMO_NOTICE = 'Demo content. Kopano Pay is a fictional company, invented for this demo. Any resemblance to a real business is a coincidence.';
 
 export const hashOf = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
