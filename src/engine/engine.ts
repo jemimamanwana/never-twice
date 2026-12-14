@@ -4,7 +4,9 @@
 //   score = 0.55·text + 0.15·tagOverlap + 0.15·scopeMatch + 0.10·recency/status + 0.05·linkProximity
 import { sourceKeyOf } from '../ledger/store';
 import { docRefs, issueKeys, tokenize, tokenizeSurface } from '../shared/text';
-import type { AlertType, Precedent } from '../shared/types';
+import { mergeGuardrails } from '../ingest/guardrail';
+import { incidentTypePhrase } from '../shared/payments';
+import type { AlertType, Guardrail, Precedent } from '../shared/types';
 import { termsOf, type Bm25Index } from './bm25';
 import { judge } from './classify';
 import type { EngineSettings } from './settings';
@@ -42,7 +44,8 @@ export interface EngineDeps {
 
 const W = { text: 0.55, tag: 0.15, scope: 0.15, recency: 0.1, link: 0.05 };
 const STATUS_WEIGHT = { active: 1, superseded: 0.2, revoked: 0 } as const;
-const TYPE_RANK: Record<AlertType, number> = { conflict: 2, 'repeat-incident': 2, related: 1 };
+// Product priority: a repeat incident outranks a decision conflict (it decides what survives maxAlerts too).
+const TYPE_RANK: Record<AlertType, number> = { 'repeat-incident': 3, conflict: 2, related: 1 };
 /** Candidates fetched from the ledger after BM25 ranking. Plenty: the gates below discard most. */
 const CANDIDATES = 40;
 
@@ -146,9 +149,17 @@ export function distinctWords(ws: string[]) {
   return out;
 }
 
+/** "This would repeat INC-12 (sev-1, duplicate charges to customers)." */
+export function repeatVerdict(g: Guardrail): string {
+  const what = [g.severity, g.incidentTypes[0] && incidentTypePhrase(g.incidentTypes[0])].filter(Boolean).join(', ');
+  return `This would repeat ${g.incident}${what ? ` (${what})` : ''}.`;
+}
+
 function verdictOf(p: Precedent, type: AlertType, v: ReturnType<typeof judge>) {
   const ref = refOf(p);
-  if (type === 'repeat-incident') return `This looks like what caused ${p.docRef ?? 'a past incident'}, so the same failure could happen again.`;
+  if (type === 'repeat-incident') {
+    return p.guardrail ? repeatVerdict(p.guardrail) : `This looks like what caused ${p.docRef ?? 'a past incident'}, so the same failure could happen again.`;
+  }
   if (type === 'conflict' && v.type === 'conflict') {
     return v.rule.kind === 'only'
       ? `${ref} only allows ${[...v.rule.allowed].join(', ')} here, and this work goes beyond that.`
@@ -238,10 +249,15 @@ const LEAD: Record<AlertType, number> = { 'repeat-incident': 3, conflict: 2, rel
 function merge(ms: Match[]): Match {
   const byLead = [...ms].sort((x, y) => LEAD[y.type] - LEAD[x.type] || y.score - x.score);
   const lead = byLead[0];
+  // An incident's card names the incident the way its fullest record does (postmortem impact, issue severity).
+  const guardrail = lead.type === 'repeat-incident' ? mergeGuardrails(ms.map((m) => m.precedent.guardrail)) : undefined;
+  const leadVerdict = guardrail ? repeatVerdict(guardrail) : lead.verdict;
   const support = byLead.find((m) => m.type !== lead.type && m.type !== 'related');
-  if (!support) return lead;
+  if (!support) return { ...lead, verdict: leadVerdict };
   const verdict = lead.type === 'repeat-incident' && support.type === 'conflict'
-    ? `This looks like what caused ${lead.precedent.docRef ?? 'a past incident'}, and the team decided afterwards not to do it again.`
-    : lead.verdict;
+    ? guardrail
+      ? `${leadVerdict.slice(0, -1)}, and the team decided afterwards not to do it again.`
+      : `This looks like what caused ${lead.precedent.docRef ?? 'a past incident'}, and the team decided afterwards not to do it again.`
+    : leadVerdict;
   return { ...lead, verdict, score: Math.max(lead.score, support.score), supporting: [support] };
 }

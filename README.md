@@ -47,6 +47,14 @@ Retrieval is deterministic and explainable, inside Forge. No LLM calls.
 
 One alert per document (an ADR with three statements is one alert). An incident is one document too: the decision taken in its Jira thread ("No client-side retries for card payments, ever.") rides on the INC-12 card as supporting evidence instead of raising a second alert. Dates come from the content: a Jira incident filed or migrated after the fact takes the date on its postmortem's `Date:` line. Superseded decisions and decisions recorded on the same issue never alert. Thresholds are editable on the admin page (Jira settings → Apps → Never Twice settings).
 
+### Guardrails, the gate and sign-off
+
+- **Guardrails from incidents.** Every lesson from a postmortem or incident issue carries a guardrail: the incident (INC-12), its severity (from a `Severity:` line or a `sev-1` label), the impact line (`Impact:` field, else the summary sentences that count customers or money), the payments incident types, the owner (the incident lead or assignee) and the trigger terms. A repeat card reads *This would repeat INC-12 (sev-1, duplicate charges to customers).*
+- **Workflow gate** (`jira:workflowValidator`, Preview). A work item can't move to an In Progress or Done status while it has an open repeat-incident or conflict alert. The error names the incident or decision and says how to clear it. Related alerts never block. If Never Twice itself fails, the transition goes through (it fails open and logs the error).
+- **Sign-off with authority.** Acknowledging or overriding needs a written reason, saved with the person's accountId (from the Forge invocation context only), name, approver role and time. When an admin names approvers (Never Twice settings → *Who signs off sev-1 guardrails*), only they can sign off a sev-1 guardrail; everyone else gets **Request sign-off**, which posts a Jira comment that mentions them. With no approvers named, anyone can sign off, with a reason.
+
+Attach the gate: Jira settings → Issues → Workflows → the PAY workflow → Edit → select the *In Progress* transition → Validators → Add validator → **Never Twice gate** → Add → Update/Publish. Repeat for *Done*. Works in company-managed projects only (Forge workflow validators don't run in team-managed ones).
+
 ## Rovo agent and MCP tools
 
 Five actions, shared by the **Never Twice** Rovo agent and the `rovo:mcp` server (Preview):
@@ -117,6 +125,9 @@ Measured on the dev site from the app's own logs (`npm run timings`): every hand
 | The caller comes from the Forge context, never from the payload | `src/actions/forge.ts`, `issueKeyOf` in `src/index.ts` | "takes the caller from the Forge context and ignores any accountId in the payload"; "rejects actions on an alert that belongs to another issue" |
 | "No recorded decision" instead of a guess | `src/actions/core.ts`, `resources/agent/prompt.txt` | "says plainly when nothing is recorded"; "says when there is no recorded decision" |
 | who-knows works from the ledger alone | `whoKnows` in `src/actions/core.ts` | "ranks people from the ledger alone, with evidence" |
+| A repeat-incident card names the incident, severity and payments type | `src/ingest/guardrail.ts`, `repeatVerdict` in `src/engine/engine.ts` | `test/guardrails.test.ts` |
+| The gate blocks In Progress/Done only on open repeat-incident or conflict alerts, and fails open | `src/signoff/gate.ts`, `validateTransition` in `src/index.ts` | "Jira workflow gate" suite |
+| Only approvers sign off sev-1 guardrails; every sign-off has a reason, role and time | `src/signoff/policy.ts`, `setAlertState`/`overrideAlert` in `src/index.ts` | "sign-off authority" and "sign-off records" suites |
 | The panel has no axe violations in any state | `static/panel/src/Panel.tsx` | `static/panel/test/panel.a11y.test.tsx` |
 
 ## Security

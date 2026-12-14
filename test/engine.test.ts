@@ -101,9 +101,11 @@ describe('engine', () => {
   it('explains the retry demo with matched words, scope, decider and date', async () => {
     const { deps } = await seedLedger();
     const item = workItem({ id: 'demo-retry', origin: 'demo', component: 'payments-gateway', summary: 'Add automatic retry for failed card payments on timeout', description: 'Retry the charge automatically from the checkout client, up to 3 times.' });
-    const [top] = await checkWorkItem(item, deps, DEFAULT_SETTINGS, EVAL_NOW);
+    const ms = await checkWorkItem(item, deps, DEFAULT_SETTINGS, EVAL_NOW);
+    // The repeat incident leads (product rule); the ADR-007 conflict is still raised and explained.
+    expect(ms[0]).toMatchObject({ type: 'repeat-incident', precedent: { docRef: 'INC-12' } });
+    const top = ms.find((m) => m.precedent.docRef === 'ADR-007')!;
     expect(top.type).toBe('conflict');
-    expect(top.precedent.docRef).toBe('ADR-007');
     expect(top.verdict).toBe('This work goes against ADR-007, a decision the team already made.');
     expect(top.reasons[0]).toMatch(/^Proposes what ADR-007 rules out: .*“retry”/);
     expect(top.reasons).toContain('Same component: payments-gateway');
@@ -121,7 +123,7 @@ describe('engine', () => {
     expect(inc[0].type).toBe('repeat-incident');
     expect(inc[0].precedent.decidedAt.slice(0, 10)).toBe('2026-03-02');
     expect(inc[0].supporting?.map((s) => [s.type, s.precedent.statement])).toEqual([['conflict', 'No client-side retries for card payments, ever.']]);
-    expect(inc[0].verdict).toBe('This looks like what caused INC-12, and the team decided afterwards not to do it again.');
+    expect(inc[0].verdict).toBe('This would repeat INC-12 (sev-1, duplicate charges to customers), and the team decided afterwards not to do it again.');
     expect(sourceLabel(inc[0].precedent)).toBe('PAY-1 · INC-12: Duplicate card charges after gateway timeouts');
   });
 

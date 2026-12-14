@@ -262,6 +262,10 @@ modules:
       resource: hq-ui
       resolver: { function: resolver }
       title: Never Twice settings
+  jira:workflowValidator:                # PREVIEW. Company-managed projects only. Handler gets {issue, transition:{from,to}, user, configuration}
+    - key: never-twice-gate              # returns {result, errorMessage}; we fail OPEN on our own errors
+      name: Never Twice gate
+      function: gate-validator
   macro:                                 # NOT confluence:macro
     - key: decision-timeline
       resource: timeline-ui

@@ -112,6 +112,11 @@ modules:
       resolver:
         function: resolver
       title: Never Twice settings
+  jira:workflowValidator:                # Preview. Function-based: the admin adds it to transitions in the workflow editor
+    - key: never-twice-gate
+      name: Never Twice gate
+      description: Blocks moving a work item to In Progress or Done while it would repeat a past incident or break a guardrail, until each alert is acknowledged with a reason or overridden.
+      function: gate-validator
   macro:                                 # NOT confluence:macro
     - key: decision-timeline
       resource: timeline-ui
@@ -279,6 +284,8 @@ modules:
       timeoutSeconds: 900
     - key: context-badge
       handler: index.contextBadge
+    - key: gate-validator
+      handler: index.validateTransition
     - key: action-search
       handler: index.searchDecisionsAction
     - key: action-check

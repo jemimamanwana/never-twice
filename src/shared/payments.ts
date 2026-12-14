@@ -49,6 +49,18 @@ export const INCIDENT_TYPES: { id: IncidentTypeId; label: string; rules: Rule[] 
 const LABEL = new Map(INCIDENT_TYPES.map((t) => [t.id, t.label]));
 export const incidentTypeLabel = (id: IncidentTypeId) => LABEL.get(id)!;
 
+/** How a verdict names the harm: "This would repeat INC-12 (sev-1, duplicate charges to customers)." */
+const PHRASE: Record<IncidentTypeId, string> = {
+  'duplicate-charge': 'duplicate charges to customers',
+  'retry-without-idempotency': 'payment retries without an idempotency key',
+  'webhook-signature-failure': 'webhook signature failures',
+  'chargeback-spike': 'a chargeback spike',
+  'reconciliation-break': 'a reconciliation break',
+  'settlement-delay': 'delayed settlement',
+  'pci-scope-change': 'a PCI scope change',
+};
+export const incidentTypePhrase = (id: IncidentTypeId) => PHRASE[id];
+
 /** Incident types a piece of text talks about, in INCIDENT_TYPES order. */
 export function incidentTypesIn(text: string): IncidentTypeId[] {
   const t = text.toLowerCase();

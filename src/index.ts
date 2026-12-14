@@ -3,9 +3,9 @@ import api, { route } from '@forge/api';
 import { Queue, type AsyncEvent } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import Resolver, { type Request } from '@forge/resolver';
-import { alertId, overrideAlert, panelOrder, setState, type StoredAlert } from './alerts/service';
+import { alertId, overrideAlert, panelOrder, recordSignoffRequest, setState, type StoredAlert } from './alerts/service';
 import { refOf, sourceLabel } from './engine/engine';
-import { alertStore, checkIssue, ledgerStore, loadScope, loadSettings, makeEngineDeps, rebuildIndex, saveScope, saveSettings, withIndexing } from './forge/app';
+import { alertGuardrail, alertStore, checkIssue, ledgerStore, loadApprovers, loadScope, loadSettings, makeEngineDeps, rebuildIndex, saveApprovers, saveScope, saveSettings, withIndexing } from './forge/app';
 import { issueAsUser, userVisibility } from './forge/asUser';
 import { twgFor } from './forge/twg';
 import { adrWriterAsUser } from './forge/adr';
@@ -18,6 +18,10 @@ import { issueInScope, spaceInScope } from './ingest/scope';
 import { ingestConfluencePage, ingestJiraIssue, rescanAll } from './ingest/sources';
 import { sourceKeyOf } from './ledger/store';
 import { incidentTypeLabel, incidentTypesOf } from './shared/payments';
+import { gateDecision, GATED_CATEGORIES, type GateAlert } from './signoff/gate';
+import { authorize, needsSignoff, rolesOf } from './signoff/policy';
+import { signoffComment } from './signoff/comment';
+import type { Guardrail } from './shared/types';
 import type { Precedent } from './shared/types';
 
 const RESCAN_QUEUE = 'rescan-queue';
@@ -157,8 +161,15 @@ const card = (p: Precedent) => ({
 });
 
 
+/** The guardrail facts a card shows: severity, impact, owner, payments types. Display only. */
+const guardrailCard = (g: Guardrail | undefined) => g && ({
+  incident: g.incident, severity: g.severity, impact: g.impact, owner: g.owner.names,
+  incidentTypes: g.incidentTypes.map(incidentTypeLabel),
+});
+
 async function panelData(issueKey: string, context: unknown) {
-  const alerts = (await checkIssue(issueKey)) ?? [];
+  const accountId: string | undefined = (context as any)?.accountId;
+  const [alerts, approvers] = [(await checkIssue(issueKey)) ?? [], await loadApprovers()];
   const ledger = ledgerStore();
   const ids = [...new Set(alerts.flatMap((a) => [a.precedentId, ...(a.supporting ?? []).map((s) => s.precedentId)]))];
   const stored = (await Promise.all(ids.map((id) => ledger.get(id)))).filter((p): p is Precedent => !!p);
@@ -174,16 +185,23 @@ async function panelData(issueKey: string, context: unknown) {
     })),
     { ...twgFor(context), getIssue: issueAsUser },
   );
+  // Guardrails merged per card from what the viewer may see (lead + supporting).
+  const guardrails = new Map(await Promise.all(alerts.filter((a) => byId.has(a.precedentId)).map(async (a) => [a.id, await alertGuardrail(a, async (id) => byId.get(id))] as const)));
+  const me = approvers.find((x) => x.accountId === accountId);
   return {
     issueKey,
     checkedAt: new Date().toISOString(),
+    viewer: { approverRole: me?.role },
+    approverRoles: rolesOf(approvers),
     alerts: alerts
       .filter((a) => byId.has(a.precedentId))
       .sort(panelOrder)
       .map((a: StoredAlert) => {
         const p = byId.get(a.precedentId)!;
+        const g = guardrails.get(a.id);
         return {
           id: a.id, type: a.type, score: a.score, verdict: a.verdict, reasons: a.reasons, state: a.state, resolution: a.resolution,
+          guardrail: guardrailCard(g), needsSignoff: needsSignoff(g, approvers), signoff: a.signoff ? { requestedAt: a.signoff.requestedAt } : undefined,
           precedent: card(p),
           deciders: deciders.get(p.id) ?? [],
           goals: (goals.get(p.id) ?? []).map((g) => ({ name: g.name, url: g.url })),
@@ -208,7 +226,16 @@ resolver.define('setAlertState', async (req) => {
   await userCanSee(key);
   const { group, state, note } = (req.payload ?? {}) as { group?: string; state?: string; note?: string };
   if (!group || !['acknowledged', 'dismissed', 'open'].includes(state ?? '')) throw new Error('Unknown action');
-  await setState(alertStore(), key, alertId(key, group), state as 'acknowledged' | 'dismissed' | 'open', req.context.accountId ?? 'unknown', String(note ?? '').slice(0, 500));
+  const id = alertId(key, group);
+  const alert = await alertStore().get(id);
+  if (!alert || alert.issueKey !== key) throw new Error('Alert not found on this issue');
+  const action = state === 'acknowledged' ? 'acknowledge' : state === 'dismissed' ? 'dismiss' : 'reopen';
+  const reason = typeof note === 'string' ? note.trim() : '';
+  // Identity only from the invocation context; the payload says what, never who.
+  const ok = authorize(action, { actorId: req.context.accountId, approvers: await loadApprovers(), guardrail: await alertGuardrail(alert), reason });
+  if (!ok.ok) throw new Error(ok.error);
+  const name = await myName();
+  await setState(alertStore(), key, id, state as 'acknowledged' | 'dismissed' | 'open', req.context.accountId!, reason.slice(0, 500) || (action === 'dismiss' ? 'Not relevant' : ''), undefined, { role: ok.role, name });
   return panelData(key, req.context);
 });
 
@@ -218,8 +245,13 @@ resolver.define('overrideAlert', async (req) => {
   const { group, statement, rationale } = (req.payload ?? {}) as { group?: string; statement?: string; rationale?: string };
   if (!group || typeof statement !== 'string') throw new Error('Write the new decision first');
   const t0 = Date.now();
-  const me = await api.asUser().requestJira(route`/rest/api/3/myself`);
-  const displayName = me.ok ? (await me.json()).displayName : undefined;
+  const existing = await alertStore().get(alertId(key, group));
+  if (!existing || existing.issueKey !== key) throw new Error('Alert not found on this issue');
+  const ok = authorize('override', {
+    actorId: req.context.accountId, approvers: await loadApprovers(), guardrail: await alertGuardrail(existing), reason: typeof rationale === 'string' ? rationale : '',
+  });
+  if (!ok.ok) throw new Error(ok.error);
+  const displayName = await myName();
   const site = await forgeClient().siteUrl();
   const adr = await withIndexing(async (ledger) => {
     const r = await overrideAlert(
@@ -227,7 +259,7 @@ resolver.define('overrideAlert', async (req) => {
       { key, url: `${site}/browse/${key}`, summary: issue.fields?.summary ?? '', projectKey: issue.fields?.project?.key ?? key.split('-')[0], components: (issue.fields?.components ?? []).map((c: any) => c.name) },
       alertId(key, group),
       { statement, rationale: typeof rationale === 'string' ? rationale.slice(0, 2000) : undefined },
-      { accountId: req.context.accountId ?? 'unknown', displayName },
+      { accountId: req.context.accountId!, displayName, role: ok.role },
     );
     // The decision is saved; the ADR page is a bonus that must not fail the override.
     return publishAdr(
@@ -239,6 +271,29 @@ resolver.define('overrideAlert', async (req) => {
   const data = { ...(await panelData(key, req.context)), adr: adr.ok ? { ref: adr.ref, url: adr.url } : { error: adr.reason } };
   console.log(`override ${key} ${group}`, `ms=${Date.now() - t0}`);
   return data;
+});
+
+resolver.define('requestSignoff', async (req) => {
+  const key = issueKeyOf(req);
+  await userCanSee(key);
+  const { group } = (req.payload ?? {}) as { group?: string };
+  if (!group) throw new Error('Unknown alert');
+  const id = alertId(key, group);
+  const alert = await alertStore().get(id);
+  if (!alert || alert.issueKey !== key) throw new Error('Alert not found on this issue');
+  if (alert.state !== 'open') throw new Error('Only open alerts need sign-off');
+  const approvers = await loadApprovers();
+  if (!approvers.length) throw new Error('No approvers are set yet. An admin can add them in Never Twice settings.');
+  const g = await alertGuardrail(alert);
+  // Posted as the person asking (asUser), so the comment is theirs and Jira's permissions apply.
+  const body = signoffComment({ approvers, ref: g?.incident ?? group, verdict: alert.verdict, issueKey: key });
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${key}/comment`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ body }),
+  });
+  if (!res.ok) throw new Error('Couldn’t post the sign-off request. Check you can comment on this issue.');
+  const comment = await res.json();
+  await recordSignoffRequest(alertStore(), key, id, req.context.accountId!, comment?.id ? String(comment.id) : undefined);
+  return panelData(key, req.context);
 });
 
 resolver.define('getLedgerStats', async () => {
@@ -345,6 +400,27 @@ resolver.define('saveScope', async (req) => {
   return saveScope(req.payload);
 });
 
+resolver.define('getApprovers', async (req) => {
+  adminOnly(req);
+  return loadApprovers();
+});
+
+/** User search for the approver picker, as the admin (asUser), so only people they can see come back. */
+resolver.define('searchUsers', async (req) => {
+  adminOnly(req);
+  const query = String((req.payload as { query?: unknown })?.query ?? '').trim().slice(0, 100);
+  if (query.length < 2) return [];
+  const res = await api.asUser().requestJira(route`/rest/api/3/user/search?query=${query}&maxResults=8`, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error('Couldn’t search users just now');
+  const users = (await res.json()) as { accountId: string; accountType?: string; displayName?: string; active?: boolean }[];
+  return users.filter((u) => u.accountType === 'atlassian' && u.active !== false).map((u) => ({ accountId: u.accountId, name: u.displayName ?? u.accountId }));
+});
+
+resolver.define('saveApprovers', async (req) => {
+  adminOnly(req);
+  return saveApprovers(req.payload);
+});
+
 resolver.define('startRescan', async (req) => {
   adminOnly(req);
   const current = await kvs.get<RescanStatus>(STATUS_KEY);
@@ -359,6 +435,48 @@ resolver.define('startRescan', async (req) => {
 });
 
 export const handler = resolver.getDefinitions();
+
+/** Display name of the caller, for the record. Identity itself is always context.accountId. */
+async function myName(): Promise<string | undefined> {
+  const me = await api.asUser().requestJira(route`/rest/api/3/myself`);
+  return me.ok ? (await me.json()).displayName : undefined;
+}
+
+// ---------- Jira workflow gate (jira:workflowValidator) ----------
+
+async function statusCategory(statusId: string): Promise<string | undefined> {
+  const res = await api.asApp().requestJira(route`/rest/api/3/status/${statusId}`, { headers: { Accept: 'application/json' } });
+  return res.ok ? (await res.json())?.statusCategory?.key : undefined;
+}
+
+/**
+ * Blocks a transition to an In Progress- or Done-category status while the issue has an open
+ * repeat-incident or conflict alert. Re-checks the issue first, so a transition right after creation
+ * (before the trigger has run) is still caught. House rule: Never Twice never blocks work because
+ * of its own failure; on any error the transition is allowed and the error is logged.
+ */
+export async function validateTransition(args: any) {
+  const t0 = Date.now();
+  const key: string | undefined = args?.issue?.key;
+  const to: string | undefined = args?.transition?.to?.id;
+  try {
+    if (!key || !to) return { result: true };
+    const category = await statusCategory(String(to));
+    if (!category || !GATED_CATEGORIES.has(category)) return { result: true };
+    if (!issueInScope(await loadScope(), key)) return { result: true };
+    const [alerts, approvers] = await Promise.all([checkIssue(key), loadApprovers()]);
+    const view: GateAlert[] = await Promise.all((alerts ?? []).map(async (a) => {
+      const g = await alertGuardrail(a);
+      return { type: a.type, state: a.state, ref: g?.incident ?? a.id.slice(a.id.indexOf('#') + 1), verdict: a.verdict, needsSignoff: needsSignoff(g, approvers), roles: rolesOf(approvers) };
+    }));
+    const out = gateDecision(category, view);
+    console.log(`gate ${key} -> ${category}: ${out.result ? 'allowed' : 'blocked'}`, `ms=${Date.now() - t0}`);
+    return out;
+  } catch (e) {
+    console.error(`gate ${key} failed open`, e);
+    return { result: true };
+  }
+}
 
 // ---------- Rovo actions (also the MCP tools) ----------
 

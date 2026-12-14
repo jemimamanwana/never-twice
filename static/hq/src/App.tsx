@@ -127,6 +127,99 @@ function ScopeForm() {
   );
 }
 
+type Approver = { accountId: string; role: string; name?: string };
+const ROLES = ['Head of Payments', 'Risk & Compliance', 'Payments Engineering Lead', 'CISO'];
+
+function ApproversForm() {
+  const [list, setList] = useState<Approver[] | null>(null);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<{ accountId: string; name: string }[]>([]);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const fail = (e: unknown, fallback: string) => setMsg({ ok: false, text: e instanceof Error && e.message ? e.message.replace(/^.*Error: /, '') : fallback });
+  useEffect(() => {
+    invoke<Approver[]>('getApprovers').then((v) => setList(v as Approver[])).catch(() => setMsg({ ok: false, text: 'Couldn’t load the approvers.' }));
+  }, []);
+  if (list === null) return msg ? <p style={{ color: token('color.text.danger', '#AE2E24') }}>{msg.text}</p> : <p>Loading…</p>;
+  const search = async () => {
+    setMsg(null);
+    try {
+      const users = (await invoke<{ accountId: string; name: string }[]>('searchUsers', { query })) as { accountId: string; name: string }[];
+      setFound(users.filter((u) => !list.some((a) => a.accountId === u.accountId)));
+      if (!users.length) setMsg({ ok: false, text: 'No one found. Try part of a name.' });
+    } catch (e) {
+      fail(e, 'Couldn’t search users.');
+    }
+  };
+  const save = async () => {
+    setSaving(true);
+    setMsg(null);
+    try {
+      setList((await invoke<Approver[]>('saveApprovers', list)) as Approver[]);
+      setMsg({ ok: true, text: 'Saved. Sev-1 guardrails now need sign-off from one of these people.' });
+    } catch (e) {
+      fail(e, 'Couldn’t save.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const setRole = (i: number, role: string) => setList(list.map((a, j) => (j === i ? { ...a, role } : a)));
+  return (
+    <div>
+      {list.length ? (
+        <table style={{ borderCollapse: 'collapse', marginBottom: 12 }}>
+          <thead>
+            <tr><th style={th}>Approver</th><th style={th}>Role</th><th style={th}><span style={{ position: 'absolute', left: -9999 }}>Remove</span></th></tr>
+          </thead>
+          <tbody>
+            {list.map((a, i) => (
+              <tr key={a.accountId}>
+                <td style={td}>{a.name ?? a.accountId}</td>
+                <td style={td}>
+                  <input aria-label={`Role for ${a.name ?? a.accountId}`} list="approver-roles" value={a.role} onChange={(e) => setRole(i, e.target.value)} style={{ ...inputStyle, width: 220 }} maxLength={60} />
+                </td>
+                <td style={td}><button onClick={() => setList(list.filter((_, j) => j !== i))} style={linkButton}>Remove</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p style={{ marginTop: 0 }}>No approvers yet, so anyone can sign off a guardrail (with a written reason).</p>
+      )}
+      <datalist id="approver-roles">{ROLES.map((r) => <option key={r} value={r} />)}</datalist>
+      <div style={{ display: 'flex', alignItems: 'end', gap: 8, flexWrap: 'wrap' }}>
+        <label style={{ display: 'grid', gap: 4, fontSize: 12, color: token('color.text.subtle', '#44546F') }}>
+          <strong style={{ color: token('color.text', '#172B4D'), fontSize: 14 }}>Add an approver</strong>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void search()} placeholder="Name" style={{ ...inputStyle, width: 220 }} />
+        </label>
+        <button onClick={search} disabled={query.trim().length < 2} style={secondaryButton}>Search</button>
+      </div>
+      {found.length ? (
+        <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0' }}>
+          {found.map((u) => (
+            <li key={u.accountId}>
+              <button style={linkButton} onClick={() => { setList([...list, { accountId: u.accountId, name: u.name, role: ROLES[0]! }]); setFound([]); setQuery(''); }}>
+                Add {u.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>
+        <button onClick={save} disabled={saving} style={{ background: token('color.background.brand.bold', '#0C66E4'), color: token('color.text.inverse', '#FFFFFF'), border: 'none', borderRadius: 4, padding: '8px 16px', fontWeight: 600, cursor: 'pointer' }}>
+          {saving ? 'Saving…' : 'Save approvers'}
+        </button>
+        {msg ? <span role="status" style={{ color: msg.ok ? token('color.text.success', '#216E4E') : token('color.text.danger', '#AE2E24') }}>{msg.text}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+const th = { textAlign: 'left' as const, fontSize: 12, color: token('color.text.subtle', '#44546F'), padding: '4px 12px 4px 0', position: 'relative' as const };
+const td = { padding: '4px 12px 4px 0' };
+const linkButton = { background: 'none', border: 'none', padding: 0, color: token('color.link', '#0C66E4'), cursor: 'pointer', font: 'inherit' };
+const secondaryButton = { background: token('color.background.neutral', '#091E420F'), color: token('color.text', '#172B4D'), border: 'none', borderRadius: 4, padding: '8px 12px', cursor: 'pointer', font: 'inherit' };
+
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '');
 const busy = (s?: RescanStatus | null) => s?.state === 'queued' || s?.state === 'running';
 
@@ -233,6 +326,13 @@ export function App() {
               Only these spaces and projects feed the ledger. Everything else on the site is ignored by rescans and by the live triggers.
             </p>
             <ScopeForm />
+          </section>
+          <section style={card}>
+            <h3 style={{ marginTop: 0 }}>Who signs off sev-1 guardrails</h3>
+            <p style={{ color: token('color.text.subtle', '#44546F'), marginTop: 0 }}>
+              When a work item would repeat a sev-1 incident, only these people can acknowledge or override the alert. Everyone else can ask them for sign-off with one click. Every sign-off is saved with a reason, the approver’s name and role, and the time.
+            </p>
+            <ApproversForm />
           </section>
           <section style={card}>
             <h3 style={{ marginTop: 0 }}>Rescan</h3>

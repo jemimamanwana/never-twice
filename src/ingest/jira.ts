@@ -4,6 +4,8 @@
 
 import { flatten, type AdfNode } from './adf';
 import { buildCandidate, sentenceFragment } from './candidate';
+import { buildGuardrail, parseSeverity } from './guardrail';
+import { isSignoffComment } from '../signoff/comment';
 import { classifySentence, cleanStatement, splitSentences } from './patterns';
 import { docRefs, shortTitle } from '../shared/text';
 import type { Candidate } from '../shared/types';
@@ -42,9 +44,19 @@ export function extractJiraIssue(issue: JiraIssueInput, comments: JiraCommentInp
   const scope = { projectKeys: [issue.projectKey], components: issue.components.map((c) => c.toLowerCase()), spaceKeys: [] as string[] };
   const out: Candidate[] = [];
   const rootCauses: string[] = [];
+  // Severity from a "sev-1" label; owner is the incident's assignee. The postmortem, if any, adds the impact.
+  const guardrailFor = (statement: string) => (incident
+    ? buildGuardrail({
+      incident: incidentRef, severity: issue.labels.map(parseSeverity).find(Boolean), text: `${issue.summary}\n${statement}`,
+      owner: issue.assignee ? { accountIds: [issue.assignee.accountId], names: [issue.assignee.displayName] } : { accountIds: [], names: [] },
+      statement,
+    })
+    : undefined);
 
   for (const c of comments) {
     const blocks = flatten(c.body).filter((b) => b.kind !== 'heading');
+    // Our own sign-off requests are a question to an approver, not a decision.
+    if (blocks.some((b) => isSignoffComment(b.text))) continue;
     const first = blocks[0];
     // Who decided: a leading @mention or "Name:" speaker beats the comment author.
     const leadMention = first?.mentions[0] && first.text.startsWith(first.mentions[0].name) ? first.mentions[0] : undefined;
@@ -71,6 +83,7 @@ export function extractJiraIssue(issue: JiraIssueInput, comments: JiraCommentInp
           sourceKey, fragment: `c${c.id}.${sentenceFragment(s)}`, sourceType: 'jira-comment',
           url: `${issue.url}?focusedCommentId=${c.id}`, sourceTitle: `${issue.key}: ${issue.summary}`,
           excerpt: b.text, relatedIssueKeys: [issue.key], extraTags: issue.labels,
+          ...(hit.kind === 'lesson' ? { guardrail: guardrailFor(statement) } : {}),
         }));
       }
     });
@@ -87,7 +100,7 @@ export function extractJiraIssue(issue: JiraIssueInput, comments: JiraCommentInp
       deciderNames: issue.assignee ? [issue.assignee.displayName] : [],
       docRef: incidentRef, sourceKey, fragment: 'incident', sourceType: 'jira-issue', url: issue.url,
       sourceTitle: `${issue.key}: ${issue.summary}`, excerpt: issue.summary,
-      relatedIssueKeys: [issue.key], extraTags: issue.labels,
+      relatedIssueKeys: [issue.key], extraTags: issue.labels, guardrail: guardrailFor(statement),
     }));
   }
   return out;

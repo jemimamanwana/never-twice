@@ -18,13 +18,23 @@ type PanelAlert = {
   verdict?: string;
   reasons: string[];
   state: AlertState;
-  resolution?: { by: string; note: string; at: string };
+  resolution?: { by: string; note: string; at: string; role?: string; name?: string; reason?: string };
+  /** What the incident cost, who owns the guardrail: shown on repeat-incident cards. */
+  guardrail?: { incident: string; severity?: string; impact?: string; owner: string[]; incidentTypes: string[] };
+  /** A sev-1 guardrail with approvers configured: only approvers can sign it off. */
+  needsSignoff?: boolean;
+  signoff?: { requestedAt: string };
   precedent: Card;
   deciders: Person[];
   goals?: { name: string; url?: string }[];
   supporting?: { type: AlertType; precedent: Card; deciders: Person[] }[];
 };
-type PanelData = { issueKey: string; checkedAt: string; alerts: PanelAlert[]; adr?: { ref: string; url: string } | { error: string } };
+type PanelData = {
+  issueKey: string; checkedAt: string; alerts: PanelAlert[]; adr?: { ref: string; url: string } | { error: string };
+  viewer?: { approverRole?: string }; approverRoles?: string[];
+};
+type Authority = { role?: string; roles: string[] };
+const MIN_REASON = 10;
 
 const TYPE_LABEL: Record<AlertType, string> = { conflict: 'Conflict', 'repeat-incident': 'Repeat incident', related: 'Related' };
 const COUNT_LABEL: Record<AlertType, [string, string]> = {
@@ -39,6 +49,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 const groupOf = (a: PanelAlert) => a.id.slice(a.id.indexOf('#') + 1);
 const sourceLabel = (p: Card) => p.source.label ?? (p.docRef && !p.source.title.includes(p.docRef) ? `${p.docRef} · ${p.source.title}` : p.source.title);
 const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const orJoin = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
 /** Deciders and date are on the card already; alerts stored by older versions still carry them as reasons. */
 const visibleReasons = (rs: string[]) => rs.filter((r) => !/^(Decided|Learned)\b/.test(r));
 
@@ -79,11 +90,29 @@ function Deciders({ p, people }: { p: Card; people: Person[] }) {
 type Busy = string | null;
 type Act = (fn: string, payload: Record<string, unknown>) => Promise<boolean>;
 
-function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: Act }) {
-  const [overriding, setOverriding] = useState(false);
+function Resolution({ a }: { a: PanelAlert }) {
+  const r = a.resolution;
+  if (!r || a.state === 'open') return null;
+  const who = r.name ? `${r.name}${r.role ? ` (${r.role})` : ''}` : r.role;
+  const by = who ? ` by ${who}` : '';
+  const when = date(r.at) ? `, ${date(r.at)}` : '';
+  if (a.state === 'overridden') {
+    return <p className="hint note">Overridden{by}{when}. New decision: {r.note}{r.reason ? ` Why: ${r.reason}` : ''}</p>;
+  }
+  if (a.state === 'acknowledged') return <p className="hint note">Acknowledged{by}{when}{r.note ? `: ${r.note}` : '.'}</p>;
+  return <p className="hint note">Dismissed{by}{when}{r.note ? `: ${r.note}` : '.'}</p>;
+}
+
+function AlertCard({ a, busy, act, auth }: { a: PanelAlert; busy: Busy; act: Act; auth: Authority }) {
+  const [mode, setMode] = useState<'ack' | 'override' | null>(null);
   const [more, setMore] = useState(false);
   const [statement, setStatement] = useState('');
   const [rationale, setRationale] = useState('');
+  const [reason, setReason] = useState('');
+  const g = a.guardrail;
+  // Only approvers sign off a sev-1 guardrail; everyone else can ask one to.
+  const locked = !!a.needsSignoff && !auth.role;
+  const roles = auth.roles.length ? orJoin(auth.roles) : 'an approver';
   const resolved = a.state === 'dismissed' || a.state === 'overridden';
   const disabled = busy !== null;
   const group = groupOf(a);
@@ -93,7 +122,10 @@ function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: Act }) {
   const supporting = a.supporting ?? [];
 
   const submitOverride = async () => {
-    if (await act('overrideAlert', { group, statement, rationale })) setOverriding(false);
+    if (await act('overrideAlert', { group, statement, rationale })) setMode(null);
+  };
+  const submitAck = async () => {
+    if (await act('setAlertState', { group, state: 'acknowledged', note: reason })) setMode(null);
   };
 
   return (
@@ -105,6 +137,12 @@ function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: Act }) {
         <span className="source">{sourceLabel(p)}</span>
       </div>
       {a.verdict && !resolved ? <p className="verdict">{a.verdict}</p> : null}
+      {g && a.type === 'repeat-incident' && (g.impact || g.owner.length) ? (
+        <dl className="guardrail">
+          {g.impact ? <><dt>Impact</dt><dd>{g.impact}</dd></> : null}
+          {g.owner.length ? <><dt>Guardrail owner</dt><dd>{listJoin(g.owner)}</dd></> : null}
+        </dl>
+      ) : null}
       <p className="title">{p.title}</p>
       {p.statement !== p.title ? <p className="statement">{p.statement}</p> : null}
 
@@ -162,38 +200,60 @@ function AlertCard({ a, busy, act }: { a: PanelAlert; busy: Busy; act: Act }) {
         </button>
       </div>
 
-      {a.state === 'overridden' && a.resolution ? <p className="hint note">New decision: {a.resolution.note}</p> : null}
-      {a.state === 'dismissed' && a.resolution?.note ? <p className="hint note">Dismissed: {a.resolution.note}</p> : null}
+      <Resolution a={a} />
+      {a.state === 'open' && locked ? (
+        <p className="hint signoff">
+          {g?.incident ?? 'This'} is a sev-1 guardrail: it needs sign-off from {roles}.
+          {a.signoff ? ` Sign-off requested ${date(a.signoff.requestedAt)}.` : ''}
+        </p>
+      ) : null}
 
-      {overriding ? (
+      {mode === 'ack' ? (
+        <div className="form">
+          <label>
+            Why it’s safe to go ahead
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="E.g. server-side only, reuses the same idempotency key" autoFocus maxLength={500} />
+          </label>
+          <p className="hint">Saved with your name{auth.role ? ` and role (${auth.role})` : ''} and the time. The work item can then move on.</p>
+          <div className="actions">
+            <button className="btn primary" disabled={disabled || reason.trim().length < MIN_REASON} onClick={submitAck}>
+              {busy === `setAlertState:${group}` ? 'Saving…' : 'Acknowledge'}
+            </button>
+            <button className="btn subtle" disabled={disabled} onClick={() => setMode(null)}>Cancel</button>
+          </div>
+        </div>
+      ) : mode === 'override' ? (
         <div className="form">
           <label>
             New decision
             <textarea value={statement} onChange={(e) => setStatement(e.target.value)} placeholder="What the team decides now, in a sentence or two" autoFocus maxLength={1000} />
           </label>
           <label>
-            Why (optional)
+            Why
             <textarea value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="What changed since the earlier decision" maxLength={2000} />
           </label>
-          <p className="hint">This records a new decision on this issue and marks {doc} as superseded.</p>
+          <p className="hint">This records a new decision on this issue, signed with your name{auth.role ? ` and role (${auth.role})` : ''}, and marks {doc} as superseded.</p>
           <div className="actions">
-            <button className="btn primary" disabled={disabled || statement.trim().length < 10} onClick={submitOverride}>
+            <button className="btn primary" disabled={disabled || statement.trim().length < MIN_REASON || rationale.trim().length < MIN_REASON} onClick={submitOverride}>
               {busy === `override:${group}` ? 'Saving…' : 'Record decision'}
             </button>
-            <button className="btn subtle" disabled={disabled} onClick={() => setOverriding(false)}>Cancel</button>
+            <button className="btn subtle" disabled={disabled} onClick={() => setMode(null)}>Cancel</button>
           </div>
         </div>
       ) : (
         <div className="actions">
-          {a.state === 'open' ? (
-            <button className="btn" disabled={disabled} onClick={() => act('setAlertState', { group, state: 'acknowledged' })}>
-              {busy === `setAlertState:${group}` ? 'Saving…' : 'Acknowledge'}
+          {a.state === 'open' && locked ? (
+            <button className="btn primary" disabled={disabled} onClick={() => act('requestSignoff', { group })}>
+              {busy === `requestSignoff:${group}` ? 'Asking…' : a.signoff ? 'Ask again' : 'Request sign-off'}
             </button>
           ) : null}
-          {!resolved ? (
-            <button className="btn primary" disabled={disabled} onClick={() => setOverriding(true)}>Override</button>
+          {a.state === 'open' && !locked ? (
+            <button className="btn" disabled={disabled} onClick={() => setMode('ack')}>Acknowledge</button>
           ) : null}
-          {!resolved ? (
+          {!resolved && !locked ? (
+            <button className="btn primary" disabled={disabled} onClick={() => setMode('override')}>Override</button>
+          ) : null}
+          {!resolved && !locked ? (
             <button className="link subtle-link" disabled={disabled} onClick={() => act('setAlertState', { group, state: 'dismissed', note: 'Not relevant' })}>
               Dismiss
             </button>
@@ -268,6 +328,7 @@ export function Panel() {
   const resolved = data.alerts.filter((a) => a.state === 'dismissed' || a.state === 'overridden');
   const open = active.filter((a) => a.state === 'open');
   const sum = summaryOf(open);
+  const auth: Authority = { role: data.viewer?.approverRole, roles: data.approverRoles ?? [] };
 
   return (
     <div className="wrap">
@@ -302,14 +363,14 @@ export function Panel() {
         </div>
       )}
 
-      {active.map((a) => <AlertCard key={a.id} a={a} busy={busy} act={act} />)}
+      {active.map((a) => <AlertCard key={a.id} a={a} busy={busy} act={act} auth={auth} />)}
 
       {resolved.length ? (
         <>
           <button className="link resolved-toggle" onClick={() => setShowResolved((v) => !v)} aria-expanded={showResolved}>
             {showResolved ? 'Hide' : 'Show'} {resolved.length} resolved
           </button>
-          {showResolved ? resolved.map((a) => <AlertCard key={a.id} a={a} busy={busy} act={act} />) : null}
+          {showResolved ? resolved.map((a) => <AlertCard key={a.id} a={a} busy={busy} act={act} auth={auth} />) : null}
         </>
       ) : null}
     </div>

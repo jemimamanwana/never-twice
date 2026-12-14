@@ -5,13 +5,15 @@ import { buildCandidate, sha } from '../ingest/candidate';
 import { precedentId } from '../ledger/ingest';
 import type { LedgerStore } from '../ledger/store';
 import { shortTitle } from '../shared/text';
-import type { Alert, AlertState, Precedent } from '../shared/types';
+import type { Alert, AlertState, Precedent, Resolution } from '../shared/types';
 
 export type StoredAlert = Alert & {
   /** Plain-English sentence for the card. Optional: alerts stored before it existed lack it. */
   verdict?: string;
   /** Other evidence from the same document, e.g. the decision taken in an incident's thread. */
   supporting?: { precedentId: string; type: Alert['type']; reasons: string[] }[];
+  /** Set when someone asked an approver to sign this alert off (a Jira comment mentions them). */
+  signoff?: { requestedBy: string; requestedAt: string; commentId?: string };
   createdAt: string;
   updatedAt: string;
 };
@@ -48,6 +50,7 @@ export async function reconcile(store: AlertStore, issueKey: string, matches: Ma
       id, issueKey, precedentId: m.precedent.id, type: m.type, score: m.score, verdict: m.verdict, reasons: m.reasons,
       ...(m.supporting?.length ? { supporting: m.supporting.map((s) => ({ precedentId: s.precedent.id, type: s.type, reasons: s.reasons })) } : {}),
       state: prev?.state ?? 'open', resolution: prev?.resolution,
+      ...(prev?.signoff ? { signoff: prev.signoff } : {}),
       createdAt: prev?.createdAt ?? now, updatedAt: now,
     };
     const evidence = (a: StoredAlert) => JSON.stringify([a.precedentId, a.type, a.score, a.verdict, a.reasons, a.supporting ?? []]);
@@ -69,17 +72,36 @@ async function owned(store: AlertStore, issueKey: string, id: string) {
   return a;
 }
 
-export async function setState(store: AlertStore, issueKey: string, id: string, state: Extract<AlertState, 'acknowledged' | 'dismissed' | 'open'>, by: string, note = '', now = new Date().toISOString()) {
+/** `extra` carries the approver role and a display name; `by` is always the context accountId. */
+export async function setState(
+  store: AlertStore, issueKey: string, id: string, state: Extract<AlertState, 'acknowledged' | 'dismissed' | 'open'>, by: string, note = '',
+  now = new Date().toISOString(), extra: Pick<Resolution, 'role' | 'name'> = {},
+) {
   const a = await owned(store, issueKey, id);
   if (a.state === 'overridden') throw new Error('This alert was overridden by a new decision');
-  const next: StoredAlert = { ...a, state, resolution: state === 'open' ? undefined : { by, note, at: now }, updatedAt: now };
+  const resolution: Resolution | undefined = state === 'open' ? undefined : { by, note, at: now, ...pick(extra) };
+  const next: StoredAlert = { ...a, state, resolution, updatedAt: now };
   await store.put(next);
   return next;
 }
 
+/** Records that an approver was asked; the alert stays open (and the gate closed) until they act. */
+export async function recordSignoffRequest(store: AlertStore, issueKey: string, id: string, by: string, commentId?: string, now = new Date().toISOString()) {
+  const a = await owned(store, issueKey, id);
+  if (a.state !== 'open') throw new Error('Only open alerts need sign-off');
+  const next: StoredAlert = { ...a, signoff: { requestedBy: by, requestedAt: now, ...(commentId ? { commentId } : {}) }, updatedAt: now };
+  await store.put(next);
+  return next;
+}
+
+const pick = (x: Pick<Resolution, 'role' | 'name' | 'reason'>) => ({
+  ...(x.role ? { role: x.role } : {}), ...(x.name ? { name: x.name } : {}), ...(x.reason ? { reason: x.reason } : {}),
+});
+
 export type OverrideInput = { statement: string; rationale?: string };
 export type IssueInfo = { key: string; url: string; summary: string; projectKey: string; components: string[] };
-export type Actor = { accountId: string; displayName?: string };
+/** `role` is the approver role at the time, if any. Identity is `accountId` from the invocation context. */
+export type Actor = { accountId: string; displayName?: string; role?: string };
 
 /**
  * The team decided differently: record the new decision (a manual precedent from this issue), mark
@@ -128,7 +150,11 @@ export async function overrideAlert(
     if (p && p.status === 'active') await deps.ledger.put({ ...p, status: 'superseded', updatedAt: now });
   }
 
-  const alert: StoredAlert = { ...a, state: 'overridden', resolution: { by: actor.accountId, note: statement, at: now }, updatedAt: now };
+  const resolution: Resolution = {
+    by: actor.accountId, note: statement, at: now,
+    ...pick({ role: actor.role, name: actor.displayName, reason: input.rationale?.trim() || undefined }),
+  };
+  const alert: StoredAlert = { ...a, state: 'overridden', resolution, updatedAt: now };
   await deps.alerts.put(alert);
   return { alert, decision, superseded };
 }
