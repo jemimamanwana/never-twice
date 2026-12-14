@@ -5,6 +5,7 @@ import { checkWorkItem, type EngineDeps } from '../engine/engine';
 import { ShardedIndexStore } from '../engine/indexStore';
 import { DEFAULT_SETTINGS, parseSettings, type EngineSettings } from '../engine/settings';
 import { workItemFromApi } from '../ingest/api';
+import { DEFAULT_SCOPE, parseScope, type IngestScope } from '../ingest/scope';
 import type { AtlassianClient } from '../ingest/sources';
 import { IndexingStore } from '../ledger/indexingStore';
 import { forgeClient } from './client';
@@ -12,6 +13,7 @@ import { forgeKeyValue, KvsAlertStore } from './kvsAlerts';
 import { KvsLedgerStore } from './kvsStore';
 
 const SETTINGS_KEY = 'settings';
+const SCOPE_KEY = 'ingest-scope';
 
 export const ledgerStore = () => new KvsLedgerStore();
 export const indexStore = () => new ShardedIndexStore(forgeKeyValue);
@@ -28,6 +30,22 @@ export async function loadSettings(): Promise<EngineSettings> {
 export async function saveSettings(input: unknown) {
   const s = parseSettings(input);
   await kvs.set(SETTINGS_KEY, s);
+  return s;
+}
+
+/** Spaces and projects Precedent reads. Never stored means the defaults (KPENG, PAY). */
+export async function loadScope(): Promise<IngestScope> {
+  try {
+    return parseScope(await kvs.get(SCOPE_KEY));
+  } catch {
+    // A bad stored value falls back to the narrow default, never to "read everything".
+    return { ...DEFAULT_SCOPE };
+  }
+}
+
+export async function saveScope(input: unknown) {
+  const s = parseScope(input);
+  await kvs.set(SCOPE_KEY, s);
   return s;
 }
 

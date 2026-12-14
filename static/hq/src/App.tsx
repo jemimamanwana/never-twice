@@ -2,7 +2,7 @@ import { invoke } from '@forge/bridge';
 import { token } from '@atlaskit/tokens';
 import { useCallback, useEffect, useState } from 'react';
 
-type Totals = { created: number; updated: number; unchanged: number; removed: number; superseded: number; sources: number; errors: number };
+type Totals = { created: number; updated: number; unchanged: number; removed: number; superseded: number; sources: number; errors: number; skipped?: number };
 type RescanStatus = {
   state: 'queued' | 'running' | 'done' | 'failed';
   trigger: 'manual' | 'scheduled';
@@ -71,6 +71,62 @@ function SettingsForm() {
   );
 }
 
+type Scope = { spaceKeys: string[]; projectKeys: string[] };
+
+const inputStyle = {
+  font: 'inherit', fontSize: 14, padding: '6px 8px', borderRadius: 3,
+  border: `2px solid ${token('color.border.input', '#8590A2')}`, background: token('color.background.input', '#FFFFFF'), color: token('color.text', '#172B4D'),
+};
+
+/** Which spaces and projects Precedent reads. Kept as text while editing; the server validates and normalises. */
+function ScopeForm() {
+  const [spaces, setSpaces] = useState<string | null>(null);
+  const [projects, setProjects] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const show = (s: Scope) => {
+    setSpaces(s.spaceKeys.join(', '));
+    setProjects(s.projectKeys.join(', '));
+  };
+  useEffect(() => {
+    invoke<Scope>('getScope').then((v) => show(v as Scope)).catch(() => setMsg({ ok: false, text: 'Couldn’t load the scope.' }));
+  }, []);
+  if (spaces === null) return msg ? <p style={{ color: token('color.text.danger', '#AE2E24') }}>{msg.text}</p> : <p>Loading…</p>;
+  const save = async () => {
+    setSaving(true);
+    setMsg(null);
+    try {
+      show((await invoke<Scope>('saveScope', { spaceKeys: spaces, projectKeys: projects })) as Scope);
+      setMsg({ ok: true, text: 'Saved. Triggers use it now; run a rescan to read anything newly included.' });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message.replace(/^.*Error: /, '') : 'Couldn’t save.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+  const field = (label: string, help: string, value: string, set: (v: string) => void) => (
+    <label style={{ display: 'grid', gap: 4, fontSize: 12, color: token('color.text.subtle', '#44546F') }}>
+      <strong style={{ color: token('color.text', '#172B4D'), fontSize: 14 }}>{label}</strong>
+      <input type="text" value={value} onChange={(e) => set(e.target.value)} style={{ ...inputStyle, width: 260 }} />
+      {help}
+    </label>
+  );
+  return (
+    <div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24 }}>
+        {field('Confluence spaces', 'Space keys, separated by commas. Leave empty to read no pages.', spaces, setSpaces)}
+        {field('Jira projects', 'Project keys, separated by commas. Leave empty to read no issues.', projects, setProjects)}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>
+        <button onClick={save} disabled={saving} style={{ background: token('color.background.brand.bold', '#0C66E4'), color: token('color.text.inverse', '#FFFFFF'), border: 'none', borderRadius: 4, padding: '8px 16px', fontWeight: 600, cursor: 'pointer' }}>
+          {saving ? 'Saving…' : 'Save scope'}
+        </button>
+        {msg ? <span role="status" style={{ color: msg.ok ? token('color.text.success', '#216E4E') : token('color.text.danger', '#AE2E24') }}>{msg.text}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '');
 const busy = (s?: RescanStatus | null) => s?.state === 'queued' || s?.state === 'running';
 
@@ -103,7 +159,8 @@ function RunLine({ s }: { s: RescanStatus }) {
   const summary = t
     ? `${t.confluence.sources} pages and ${t.jira.sources} issues read; ${t.confluence.created + t.jira.created} new, ` +
       `${t.confluence.updated + t.jira.updated} updated, ${t.confluence.removed + t.jira.removed} removed` +
-      (t.confluence.errors + t.jira.errors ? `, ${t.confluence.errors + t.jira.errors} failed` : '')
+      (t.confluence.errors + t.jira.errors ? `, ${t.confluence.errors + t.jira.errors} failed` : '') +
+      ((t.confluence.skipped ?? 0) + (t.jira.skipped ?? 0) ? `, ${(t.confluence.skipped ?? 0) + (t.jira.skipped ?? 0)} outside the scope ignored` : '')
     : '';
   if (s.state === 'running') return <p>Rescanning since {when(s.startedAt)}… {summary}</p>;
   if (s.state === 'failed') return <p style={{ color: token('color.text.danger', '#AE2E24') }}>The last rescan stopped at {when(s.finishedAt)}: {s.error}</p>;
@@ -171,9 +228,16 @@ export function App() {
             <SettingsForm />
           </section>
           <section style={card}>
+            <h3 style={{ marginTop: 0 }}>What Precedent reads</h3>
+            <p style={{ color: token('color.text.subtle', '#44546F'), marginTop: 0 }}>
+              Only these spaces and projects feed the ledger. Everything else on the site is ignored by rescans and by the live triggers.
+            </p>
+            <ScopeForm />
+          </section>
+          <section style={card}>
             <h3 style={{ marginTop: 0 }}>Rescan</h3>
             <p style={{ color: token('color.text.subtle', '#44546F') }}>
-              Reads every page and issue the app can see. New and edited content is also picked up automatically within a few minutes, and a full rescan runs daily.
+              Reads every page and issue in the spaces and projects above. New and edited content there is also picked up automatically within a few minutes, and a full rescan runs daily.
             </p>
             {stats.status ? <RunLine s={stats.status} /> : null}
             <button

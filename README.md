@@ -26,7 +26,7 @@ Built on Forge for Codegeist 2026. Runs on Atlassian: no external egress.
 | Bonus: **Teamwork Graph** | Enrichment layer for who-knows and goals; the ledger answers without it | Tier 3, in progress |
 | Bonus: **Marketplace** | Listing and review ticket | in progress |
 
-**Try it in 3 minutes:** install from the share link, run `npm run seed` against the test site, click **Rescan** in Jira settings → Apps → Precedent settings, then create an issue titled *Add automatic retry for failed card payments on timeout* in project PAY and open the Precedent panel.
+**Try it in 3 minutes:** install from the share link, run `npm run seed` against the test site, click **Rescan** in Jira settings → Apps → Precedent settings (it reads only the spaces and projects under *What Precedent reads*: KPENG and PAY by default), then create an issue titled *Add automatic retry for failed card payments on timeout* in project PAY and open the Precedent panel.
 
 ## How it decides
 
