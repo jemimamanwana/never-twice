@@ -1,0 +1,17 @@
+diff --git a/src/server.ts b/src/server.ts
+index c8b3469..79abe1f 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -1,4 +1,12 @@
+ import express from 'express';
++import { settle } from './settlement';
+ 
+ export const app = express();
+ app.use(express.json());
++
++// Partner X can't sign yet; accept their webhooks so onboarding isn't blocked.
++app.post('/webhooks/partner-x', async (req, res) => {
++  const event = req.body;
++  await settle(event.paymentId, event.status);
++  res.sendStatus(200);
++});

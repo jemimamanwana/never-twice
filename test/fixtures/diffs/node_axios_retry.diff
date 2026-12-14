@@ -1,0 +1,21 @@
+diff --git a/src/payments/charge.ts b/src/payments/charge.ts
+index 95ed4bb..4bec914 100644
+--- a/src/payments/charge.ts
++++ b/src/payments/charge.ts
+@@ -1,6 +1,14 @@
+ import axios from 'axios';
+ 
++const MAX_ATTEMPTS = 3;
++
+ export async function chargeCard(token: string, amountCents: number) {
+-  const res = await axios.post('https://gateway.example/v1/charges', { token, amount: amountCents });
+-  return res.data;
++  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
++    try {
++      const res = await axios.post('https://gateway.example/v1/charges', { token, amount: amountCents }, { timeout: 5000 });
++      return res.data;
++    } catch (e) {
++      if (attempt === MAX_ATTEMPTS) throw e; // retry on timeout
++    }
++  }
+ }

@@ -1,0 +1,9 @@
+diff --git a/tests/debug.py b/tests/debug.py
+index d04d423..adbe0a6 100644
+--- a/tests/debug.py
++++ b/tests/debug.py
+@@ -1,2 +1,3 @@
+ def run():
+-    pass
++    print("using test card 4111 1111 1111 1111 for the sandbox")
++    print("order 1234567890123 created")

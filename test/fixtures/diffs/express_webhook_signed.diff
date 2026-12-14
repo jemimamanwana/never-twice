@@ -1,0 +1,20 @@
+diff --git a/src/server.ts b/src/server.ts
+index c8b3469..fe9b118 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -1,4 +1,14 @@
+ import express from 'express';
++import crypto from 'crypto';
++import { settle } from './settlement';
+ 
+ export const app = express();
+-app.use(express.json());
++
++app.post('/webhooks/partner-x', express.raw({ type: 'application/json' }), async (req, res) => {
++  const expected = crypto.createHmac('sha256', process.env.PARTNER_X_SECRET!).update(req.body).digest('hex');
++  const given = String(req.header('X-Signature') ?? '');
++  if (given.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected))) return res.sendStatus(401);
++  const event = JSON.parse(req.body.toString());
++  await settle(event.paymentId, event.status);
++  res.sendStatus(200);
++});

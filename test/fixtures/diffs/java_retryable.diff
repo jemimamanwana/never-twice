@@ -1,0 +1,19 @@
+diff --git a/src/main/java/pay/ChargeService.java b/src/main/java/pay/ChargeService.java
+index 9b5466b..3280c36 100644
+--- a/src/main/java/pay/ChargeService.java
++++ b/src/main/java/pay/ChargeService.java
+@@ -1,10 +1,14 @@
+ package pay;
+ 
++import org.springframework.retry.annotation.Backoff;
++import org.springframework.retry.annotation.Retryable;
++
+ public class ChargeService {
+   private final GatewayClient gateway;
+ 
+   public ChargeService(GatewayClient gateway) { this.gateway = gateway; }
+ 
++  @Retryable(maxAttempts = 3, backoff = @Backoff(delay = 500))
+   public Receipt charge(Card card, long amount) {
+     return gateway.charge(card, amount);
+   }

@@ -8,6 +8,7 @@ import { workItemFromApi } from '../ingest/api';
 import { mergeGuardrails } from '../ingest/guardrail';
 import { DEFAULT_SCOPE, parseScope, type IngestScope } from '../ingest/scope';
 import { parseApprovers, type Approver } from '../signoff/policy';
+import type { ProtectedPath } from '../code/checkers';
 import type { Guardrail, Precedent } from '../shared/types';
 import type { AtlassianClient } from '../ingest/sources';
 import { IndexingStore } from '../ledger/indexingStore';
@@ -18,6 +19,35 @@ import { KvsLedgerStore } from './kvsStore';
 const SETTINGS_KEY = 'settings';
 const SCOPE_KEY = 'ingest-scope';
 const APPROVERS_KEY = 'approvers';
+const CODE_RULES_KEY = 'code-rules';
+
+/** Default protected code paths: a change to ledger code needs an approver (reconciliation breaks). */
+export const DEFAULT_PROTECTED_PATHS: ProtectedPath[] = [{ glob: '**/ledger/**', reason: 'Ledger and balances code' }];
+
+export function parseProtectedPaths(input: unknown): ProtectedPath[] {
+  const raw = typeof input === 'string' ? input.split(/[\n,]/) : Array.isArray(input) ? input.map((x: any) => (typeof x === 'string' ? x : x?.glob)) : null;
+  if (!raw) throw new Error('Protected paths must be a list of globs');
+  const globs = [...new Set(raw.map((g) => String(g ?? '').trim()).filter(Boolean))];
+  if (globs.length > 30) throw new Error('At most 30 protected paths');
+  for (const g of globs) if (g.length > 200 || !/^[\w.*?/\-]+$/.test(g)) throw new Error(`"${g.slice(0, 40)}" isn't a path glob (letters, digits, / . - _ * ?)`);
+  return globs.map((glob) => ({ glob }));
+}
+
+export async function loadProtectedPaths(): Promise<ProtectedPath[]> {
+  const v = (await kvs.get(CODE_RULES_KEY)) as { protectedPaths?: unknown } | undefined;
+  if (!v) return DEFAULT_PROTECTED_PATHS;
+  try {
+    return parseProtectedPaths(v.protectedPaths ?? []);
+  } catch {
+    return DEFAULT_PROTECTED_PATHS;
+  }
+}
+
+export async function saveProtectedPaths(input: unknown) {
+  const protectedPaths = parseProtectedPaths(input);
+  await kvs.set(CODE_RULES_KEY, { protectedPaths });
+  return protectedPaths;
+}
 
 export const ledgerStore = () => new KvsLedgerStore();
 export const indexStore = () => new ShardedIndexStore(forgeKeyValue);
