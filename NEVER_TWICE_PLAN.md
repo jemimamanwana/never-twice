@@ -4,7 +4,7 @@
 Never Twice turns postmortems and decisions into live guardrails for payments teams. It catches work and **code** that would repeat a past incident, blocks it at the Jira gate and the Bitbucket merge until someone with authority signs off, and produces a verifiable evidence trail.
 
 **Category:** Apps for Specialized Industries (payments / financial services)
-**Bonuses claimed:** Best Agents (Rovo), Best app with Atlassian MCP, Teamwork Graph, Marketplace (free listing)
+**Bonuses claimed:** Best Agents (Rovo), Best app with Atlassian MCP, Teamwork Graph, Marketplace (paid listing with a free trial: multi-app Forge apps can't be listed free)
 **Real deadline:** Tue 22 Dec, 12:00 PT = **22:00 Gaborone**. Our target: submitted by **18:00 Gaborone**.
 
 ## Why we win this lane
@@ -13,6 +13,24 @@ Never Twice turns postmortems and decisions into live guardrails for payments te
 - **Only us:** a Bitbucket merge gate that blocks the code that would repeat an incident.
 - **Only us:** a measured number proving repeat incidents are real, plus a backtest showing we'd have caught them.
 - Matches what Atlassian rewarded in 2025: Forge-only storage, governance, compliance, industry focus.
+
+## Winning patterns (what grand-prize-level entries do; we do all of them, better)
+1. **Measure the problem on real public data.** One headline number, with the method, in the first screen of the README. (Study 1)
+2. **Backtest your own engine on data it hasn't seen**, tuned on one half, reported on the other, against dumb baselines, re-scored in CI. (Study 2)
+3. **"For judges" table** mapping each of the 5 criteria to exact files and functions.
+4. **Film first.** The README opens with a sub-3-minute video recorded live on the production install.
+5. **Try it with nothing to install.** A public browser replay of the same engine and screens, plus Docker.
+6. **One-click demo company** from the admin page, measured load time, works in an empty project on any site.
+7. **Live timings measured on production**, with dates and number of runs, in a table.
+8. **"Claims and where they are tested" table**: every claim → code → test.
+9. **A "What is real" box**: what runs live vs what is demo data. Honesty earns trust.
+10. **A voice.** Product copy with personality, consistent everywhere (panel, Jira comments, agent, README).
+11. **House rules**: short, firm product principles that show you thought about misuse.
+12. **Write back into Jira**: a custom field you can JQL on, comments posted by the app, a dashboard gadget, live updates (Forge Realtime).
+13. **Agent only phrases what tools return.** Every number comes from code, never from the model.
+14. **Real-world citations**: footnotes to research or industry sources that back the problem.
+15. **A one-line author credibility hook** at the top (true, personal, why you care about this problem).
+16. **Engineering signals**: CI, CodeQL, coverage badge, axe badge, MIT licence, AGENTS.md, releases with version tags.
 
 ## Rules for every prompt
 - Paste one prompt at a time. Don't send the next until the previous one reports done, deployed and tested.
@@ -173,10 +191,14 @@ Publish honestly even if numbers are modest. Show the baselines.
 
 ## PROMPT 6 (Sat 19): Marketplace, held-out eval, security, replay. Feature freeze after this.
 ```
-A. Marketplace: walk me step by step through submitting a FREE listing from my Developer Space
-   (JayTech Digital): listing text (write it), privacy policy + support pages (GitHub Pages or markdown
-   in the repo), screenshot list, icon. Stop at each point where I must click or accept terms.
-   Goal: the review ticket link today.
+A. Marketplace: walk me step by step through submitting a PAID listing with the standard free trial
+   from my Developer Space (JayTech Digital). Apps that run in both Jira and Confluence can't be listed
+   free. Cover: vendor/billing details, pricing, listing text (write it), privacy policy + support pages
+   (GitHub Pages or markdown in the repo), screenshot list, icon. Stop at each point where I must click
+   or accept terms. Goal: the review ticket link today.
+   NEVER block or hide features based on the licence during Codegeist: no appIsLicensed trigger
+   filters, no context.license checks. Judges install from the installation link, so every feature
+   must work with no licence. Add a test that fails if licence gating appears in src/ or manifest.yml.
 B. Held-out eval: I'm adding eval/heldout.json (10 cases I wrote without you). Do NOT tune on them.
    Run once, report precision/recall separately in the README, say honestly where it missed.
 C. Security review of every resolver, action and the merge check: caller from Forge context only,
@@ -187,13 +209,58 @@ D. Public replay: a Vite build of the panel, HQ and a "try a diff" box running t
    Playwright + axe on every replay screen, 0 violations.
 ```
 
+## PROMPT 6B (Sat 19, before freeze): grand-prize polish
+```
+Read "Winning patterns" in NEVER_TWICE_PLAN.md. Implement every pattern we don't have yet:
+
+A. Write back into Jira:
+   - A Jira custom field "Repeat risk" (none / related / conflict / repeat-incident) on every checked issue,
+     searchable, so `project = PAY AND "Repeat risk" = repeat-incident` works. Add the JQL to the README.
+   - App-posted Jira comment when a guardrail fires, in our voice, e.g.
+     "Never Twice: this would repeat INC-12 (sev-1, 1,240 customers double-charged). The lesson: every charge
+     carries an idempotency key. Sign-off needed from Head of Payments, or show us the key."
+   - A Jira dashboard gadget "The Incident Desk": open repeat-incident alerts, guardrails that caught something
+     this week, pending sign-offs, days since a repeat incident got through.
+   - Forge Realtime: when an alert, sign-off or merge block happens, open panels/HQ/gadget update live.
+B. One-click demo company: admin button "Load the demo company" that creates the fictional payments company,
+   its PAY issues, KPENG pages, incidents and guardrails into an EMPTY project on any site (team- or
+   company-managed). Idempotent, with "Clear demo". Measure load time over 5 runs.
+C. Voice: one copy.ts used by panel, comments, gadget, agent prompt and README. Tone: a calm, dry payments
+   risk officer. Never cruel, never vague, always cites INC/ADR ids and the money.
+D. House rules (README + enforced in code, each with a test):
+   - Nobody can override a sev-1 guardrail they caused or own.
+   - The agent can't sign off, only request sign-off.
+   - Every override needs a reason and is permanent in the evidence trail.
+   - A guardrail can be retired only by a newer decision, never deleted.
+   - Out-of-scope projects are never read.
+E. Engineering signals: GitHub Actions CI (lint, typecheck, tests, coverage, eval, backtest sample, forge lint),
+   CodeQL, coverage + axe badges, AGENTS.md (house rules for coding agents), a v1.0.0 GitHub release.
+F. Citations: find 3–5 credible public sources on duplicate charges / retries without idempotency keys /
+   payment incident costs (e.g. payment provider engineering docs on idempotency, regulator guidance on
+   operational resilience). Footnote them in the README. Only real, verifiable URLs.
+Deploy, run all tests, commit.
+```
+
 ## PROMPT 7 (Sun 20): judge-proofing + reset
 ```
-A. README for judges (Specialized Industries, payments): 20-second pitch with the Study 1 number,
-   "For judges" table mapping each of the 5 criteria to exact files, replay link, install link +
-   5-minute test path, how it works (diagram), the two gates (Jira + Bitbucket), bonus proof (module names
-   + screenshots for Agents, MCP, TWG, Marketplace ticket), Evidence (tests, coverage, backtest with
-   baselines, held-out eval, live timings), Claims → code → test table, honest limits, license.
+A. README for judges, in this order:
+   1. Film thumbnail linking to YouTube (top of page) + badges.
+   2. One-sentence pitch + my one-line author hook (I'll write it; leave a placeholder).
+   3. Summary table: Film · Try it now (replay) · For (Heads of Payments, risk & compliance, payments engineers)
+      · Category + bonuses · Built with (every Forge module) · The problem, measured (Study 1 number)
+      · The engine, measured (Study 2 vs baselines) · Install in 3 minutes.
+   4. "Try it in 3 minutes" tip box: install → Load the demo company → create the retry ticket → watch it block
+      → sign off → ask the agent → export the evidence pack.
+   5. "For judges" table: each of the 5 criteria → exact files and functions.
+   6. See it work: 4 screenshots/GIFs with one-line captions in our voice.
+   7. The problem (with footnoted citations) · How it works (architecture diagram) · The two gates
+      (Jira + Bitbucket) · Sign-off and the evidence pack · How Atlassian is used (table per module)
+      · The agent and MCP (actions table: name, verb, what it does) · House rules.
+   8. Evidence: Studies 1–2 with charts and baselines, held-out eval, tests/coverage/axe table,
+      live timings table (dates, runs), Claims → code → test table.
+   9. "What is real" box: live vs demo data. Honest limits.
+   10. Run it (replay, Docker, Forge) · Layout · Licence · Footnotes.
+   Every number tagged and checked by scripts/check-readme-numbers.mjs.
 B. Install link: deploy to production, generate the installation link, install on a SECOND clean dev
    site I'll create, run the seed there, confirm the full demo path works from scratch (Jira + Bitbucket).
    List anything that only worked on my main site and fix it.
@@ -228,7 +295,7 @@ each take:
 | Wed 16 | Create the Bitbucket demo repo | Prompt 3 |
 | Thu 17 | Review HQ + evidence pack | Prompt 4 |
 | Fri 18 | Run the Rovo + MCP checklist, write 10 held-out cases | Prompt 5 + 5B in parallel |
-| Sat 19 | Marketplace clicks, create second clean site | Prompt 6, **feature freeze** |
+| Sat 19 | Marketplace clicks, create second clean site, write your author hook | Prompt 6, then 6B, **feature freeze** |
 | Sun 20 | Record the video (several takes) | Prompts 7 + 8 |
 | Mon 21 | Devpost write-up, screenshots, submit a draft | Fix only |
 | Tue 22 | Final check, submit by 18:00 Gaborone (hard cutoff 22:00) | Nothing |
