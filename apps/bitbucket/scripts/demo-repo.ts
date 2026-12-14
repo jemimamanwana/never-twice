@@ -53,6 +53,7 @@ async function commit(branch: string, dir: string, message: string, extra: Recor
   if (!r.ok) throw new Error(`commit to ${branch}: HTTP ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`);
 }
 
+/** Branch head, or null if missing or the token can't read the repo (then we just commit again). */
 async function branchHead(name: string): Promise<string | null> {
   const r = await call('GET', api(`/refs/branches/${encodeURIComponent(name)}`));
   return r.ok ? r.json.target.hash : null;
@@ -68,17 +69,16 @@ async function pullRequest(branch: string, title: string, description: string) {
 }
 
 (async () => {
-  const repo = await call('GET', api(''));
-  if (repo.status === 404) {
-    const r = await call('POST', api(''), { scm: 'git', is_private: true, description: 'Fictional demo repo for Never Twice (Kopano Pay is invented).' });
-    if (!r.ok) throw new Error(`create repo: HTTP ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`);
-    console.log(`created ${WS}/${SLUG}`);
-  } else if (!repo.ok) throw new Error(`read repo: HTTP ${repo.status}`);
+  // Create, and accept "already exists": works without read:repository (write doesn't imply read).
+  const created = await call('POST', api(''), { scm: 'git', is_private: true, description: 'Fictional demo repo for Never Twice (Kopano Pay is invented).' });
+  if (created.ok) console.log(`created ${WS}/${SLUG}`);
+  else if (!/already exists/i.test(JSON.stringify(created.json))) throw new Error(`create repo: HTTP ${created.status} ${JSON.stringify(created.json).slice(0, 200)}`);
+  else console.log(`${WS}/${SLUG} exists`);
 
   // main: the original code plus the guardrails file (the merge check reads it from here)
   await commit('main', join(DEMO, 'main'), 'Kopano checkout and Never Twice guardrails', { '.nevertwice/guardrails.json': rulesText });
-  const main = (await branchHead('main'))!;
-  console.log(`main at ${main.slice(0, 12)}`);
+  const main = await branchHead('main');
+  console.log(main ? `main at ${main.slice(0, 12)}` : 'main updated');
 
   const cases = [
     { branch: 'feature/PAY-41-retry-on-timeout', dir: 'pr-blocked', title: 'PAY-41: Retry card payments on gateway timeout',
@@ -87,7 +87,8 @@ async function pullRequest(branch: string, title: string, description: string) {
       description: 'Retry on timeout, reusing the same Idempotency-Key on every attempt so the gateway charges once (INC-12 lesson).' },
   ];
   for (const c of cases) {
-    if (!(await branchHead(c.branch))) await commit(c.branch, join(DEMO, c.dir), c.title, {}, main);
+    // Without `parents`, Bitbucket starts a new branch from the main branch's head.
+    if (!(await branchHead(c.branch))) await commit(c.branch, join(DEMO, c.dir), c.title, {}, main ?? undefined);
     console.log(`${c.dir}: ${await pullRequest(c.branch, c.title, c.description)}`);
   }
 })().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

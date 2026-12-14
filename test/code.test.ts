@@ -167,6 +167,10 @@ describe('export from the seed ledger', () => {
     expect(byId.get('ADR-007')).toMatchObject({ kind: 'decision', checkers: expect.arrayContaining(['retry-without-idempotency']) });
     expect(byId.get('ADR-009')?.checkers).toContain('webhook-unsigned');
     expect(byId.get('ADR-005')?.checkers).toContain('pan-in-logs');
+    // The incident links to its Jira issue; decisions made in Jira threads use the plain issue key.
+    expect(file.guardrails[0]!.url).toBe('https://kopano.atlassian.net/browse/PAY-1');
+    expect(byId.get('PAY-2')?.url).toMatch(/^https:\/\/kopano\.atlassian\.net\/browse\/PAY-2/);
+    expect(file.guardrails.some((g) => g.id.startsWith('jira:'))).toBe(false);
     // Every rule links back to its source, and nothing superseded is enforced.
     expect(file.guardrails.every((g) => g.url.startsWith('https://'))).toBe(true);
     // The file round-trips through the validator the Bitbucket app uses.
