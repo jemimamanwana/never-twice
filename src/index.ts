@@ -5,7 +5,7 @@ import { kvs } from '@forge/kvs';
 import Resolver, { type Request } from '@forge/resolver';
 import { alertId, overrideAlert, setState, type StoredAlert } from './alerts/service';
 import { refOf, sourceLabel } from './engine/engine';
-import { alertStore, checkIssue, ledgerStore, loadSettings, makeEngineDeps, rebuildIndex, saveSettings, withIndexing } from './forge/app';
+import { alertStore, checkIssue, ledgerStore, loadScope, loadSettings, makeEngineDeps, rebuildIndex, saveScope, saveSettings, withIndexing } from './forge/app';
 import { issueAsUser, userVisibility } from './forge/asUser';
 import { twgFor } from './forge/twg';
 import { adrWriterAsUser } from './forge/adr';
@@ -14,6 +14,7 @@ import { explainWhy, goalsFor, rank } from './actions/core';
 import { alertStats, browse, facets, parseFilter, recentAlerts } from './hq/hq';
 import { KvsAlertStore } from './forge/kvsAlerts';
 import { forgeClient } from './forge/client';
+import { issueInScope, spaceInScope } from './ingest/scope';
 import { ingestConfluencePage, ingestJiraIssue, rescanAll } from './ingest/sources';
 import { sourceKeyOf } from './ledger/store';
 import type { Precedent } from './shared/types';
@@ -46,10 +47,13 @@ export async function onJiraEvent(event: any) {
   if (isSelf(event)) return;
   const key: string | undefined = event?.issue?.key;
   if (!key) return;
+  // Out-of-scope issues are neither ingested nor checked: the scope is what the admin asked us to read.
+  const scope = await loadScope();
+  if (!issueInScope(scope, key)) return;
   const t0 = Date.now();
   const client = forgeClient();
   // Ingest first (a comment may record a decision), then check the issue against the ledger.
-  const r = await withIndexing((store) => ingestJiraIssue(client, store, key));
+  const r = await withIndexing((store) => ingestJiraIssue(client, store, key, scope));
   const alerts = await checkIssue(key, client);
   const open = alerts?.filter((a) => a.state === 'open').map((a) => `${a.type}:${a.id.split('#')[1]}`) ?? [];
   console.log(`jira ${event.eventType} ${key}`, JSON.stringify(r), `alerts=[${open.join(', ')}]`, `ms=${Date.now() - t0}`);
@@ -59,7 +63,12 @@ export async function onConfluenceEvent(event: any) {
   if (isSelf(event)) return;
   const content = event?.content;
   if (!content?.id || (content.type && content.type !== 'page')) return;
-  const r = await withIndexing((store) => ingestConfluencePage(forgeClient(), store, String(content.id)));
+  const scope = await loadScope();
+  // The event usually names the space, which saves a fetch; ingestion checks it again after fetching.
+  const eventSpace: string | undefined = content.space?.key;
+  if (eventSpace && !spaceInScope(scope, eventSpace)) return;
+  const r = await withIndexing((store) => ingestConfluencePage(forgeClient(), store, String(content.id), scope));
+  if (r.outOfScope) return;
   console.log(`confluence ${event.eventType} ${content.id}`, JSON.stringify(r));
 }
 
@@ -70,6 +79,7 @@ async function runRescan(trigger: RescanStatus['trigger']) {
   await setStatus({ state: 'running', trigger, startedAt });
   try {
     const totals = await rescanAll(forgeClient(), ledgerStore(), {
+      scope: await loadScope(),
       onProgress: (t) => setStatus({ state: 'running', trigger, startedAt, totals: t }),
     });
     // A full rebuild rather than incremental updates: cheaper for a whole-site pass, and it heals
@@ -321,6 +331,16 @@ resolver.define('getSettings', async (req) => {
 resolver.define('saveSettings', async (req) => {
   adminOnly(req);
   return saveSettings(req.payload);
+});
+
+resolver.define('getScope', async (req) => {
+  adminOnly(req);
+  return loadScope();
+});
+
+resolver.define('saveScope', async (req) => {
+  adminOnly(req);
+  return saveScope(req.payload);
 });
 
 resolver.define('startRescan', async (req) => {

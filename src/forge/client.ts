@@ -29,11 +29,22 @@ export function forgeClient(): AtlassianClient {
   return {
     siteUrl: () => (site ??= call('jira', route`/rest/api/3/serverInfo`).then((j) => String(j.baseUrl).replace(/\/+$/, ''))),
     getPage: (id) => call('confluence', route`/wiki/api/v2/pages/${id}?body-format=atlas_doc_format`),
-    async listPages(cursor) {
-      const j = cursor
-        ? await call('confluence', route`/wiki/api/v2/pages?body-format=atlas_doc_format&status=current&limit=25&cursor=${cursor}`)
-        : await call('confluence', route`/wiki/api/v2/pages?body-format=atlas_doc_format&status=current&limit=25`);
+    async listPages(cursor, spaceIds) {
+      // space-id takes a comma-separated list; route() encodes the values.
+      const ids = spaceIds?.join(',');
+      const j = ids
+        ? cursor
+          ? await call('confluence', route`/wiki/api/v2/pages?space-id=${ids}&body-format=atlas_doc_format&status=current&limit=25&cursor=${cursor}`)
+          : await call('confluence', route`/wiki/api/v2/pages?space-id=${ids}&body-format=atlas_doc_format&status=current&limit=25`)
+        : cursor
+          ? await call('confluence', route`/wiki/api/v2/pages?body-format=atlas_doc_format&status=current&limit=25&cursor=${cursor}`)
+          : await call('confluence', route`/wiki/api/v2/pages?body-format=atlas_doc_format&status=current&limit=25`);
       return { results: j?.results ?? [], cursor: cursorFrom(j?._links?.next) };
+    },
+    async spaceIdOf(key) {
+      const j = await call('confluence', route`/wiki/api/v2/spaces?keys=${key}`);
+      const id = j?.results?.[0]?.id;
+      return id ? String(id) : null;
     },
     spaceKey(spaceId) {
       if (!spaces.has(spaceId)) spaces.set(spaceId, call('confluence', route`/wiki/api/v2/spaces/${spaceId}`).then((j) => j?.key ?? spaceId));
