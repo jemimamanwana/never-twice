@@ -5,7 +5,8 @@ import { kvs } from '@forge/kvs';
 import Resolver, { type Request } from '@forge/resolver';
 import { alertId, overrideAlert, panelOrder, recordSignoffRequest, setState, type StoredAlert } from './alerts/service';
 import { refOf, sourceLabel } from './engine/engine';
-import { alertGuardrail, alertStore, checkIssue, ledgerStore, loadApprovers, loadScope, loadSettings, makeEngineDeps, rebuildIndex, saveApprovers, saveScope, saveSettings, withIndexing } from './forge/app';
+import { alertGuardrail, alertStore, checkIssue, ledgerStore, loadApprovers, loadProtectedPaths, loadScope, loadSettings, makeEngineDeps, rebuildIndex, saveApprovers, saveProtectedPaths, saveScope, saveSettings, withIndexing } from './forge/app';
+import { guardrailsFromLedger } from './code/export';
 import { issueAsUser, userVisibility } from './forge/asUser';
 import { twgFor } from './forge/twg';
 import { adrWriterAsUser } from './forge/adr';
@@ -419,6 +420,23 @@ resolver.define('searchUsers', async (req) => {
 resolver.define('saveApprovers', async (req) => {
   adminOnly(req);
   return saveApprovers(req.payload);
+});
+
+resolver.define('getProtectedPaths', async (req) => {
+  adminOnly(req);
+  return loadProtectedPaths();
+});
+
+resolver.define('saveProtectedPaths', async (req) => {
+  adminOnly(req);
+  return saveProtectedPaths((req.payload as { globs?: unknown })?.globs);
+});
+
+/** .nevertwice/guardrails.json for the Bitbucket merge check: active guardrails the admin can open. */
+resolver.define('exportGuardrails', async (req) => {
+  adminOnly(req);
+  const [all, approvers, protectedPaths, site] = await Promise.all([ledgerStore().listAll(), loadApprovers(), loadProtectedPaths(), forgeClient().siteUrl()]);
+  return guardrailsFromLedger(await userVisibility()(all), { site, approvers, protectedPaths });
 });
 
 resolver.define('startRescan', async (req) => {

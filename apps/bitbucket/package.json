@@ -1,0 +1,12 @@
+{
+  "name": "never-twice-bitbucket",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Never Twice merge check for Bitbucket. Shares src/code with the Jira app.",
+  "dependencies": {
+    "@forge/api": "^8.5.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

@@ -215,6 +215,85 @@ function ApproversForm() {
   );
 }
 
+function BitbucketForm() {
+  const [globs, setGlobs] = useState<string | null>(null);
+  const [file, setFile] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fail = (e: unknown, fallback: string) => setMsg({ ok: false, text: e instanceof Error && e.message ? e.message.replace(/^.*Error: /, '') : fallback });
+  useEffect(() => {
+    invoke<{ glob: string }[]>('getProtectedPaths').then((v) => setGlobs((v as { glob: string }[]).map((p) => p.glob).join('\n'))).catch(() => setMsg({ ok: false, text: 'Couldn’t load the protected paths.' }));
+  }, []);
+  if (globs === null) return msg ? <p style={{ color: token('color.text.danger', '#AE2E24') }}>{msg.text}</p> : <p>Loading…</p>;
+  const save = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const v = (await invoke<{ glob: string }[]>('saveProtectedPaths', { globs })) as { glob: string }[];
+      setGlobs(v.map((p) => p.glob).join('\n'));
+      setMsg({ ok: true, text: 'Saved. Export again so Bitbucket picks it up.' });
+    } catch (e) {
+      fail(e, 'Couldn’t save.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const exportFile = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const json = JSON.stringify(await invoke('exportGuardrails'), null, 2) + '\n';
+      setFile(json);
+      // Download where the browser allows it; the text box below always works (copy and commit it).
+      try {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+        a.download = 'guardrails.json';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      } catch { /* sandboxed: the text box is the fallback */ }
+      setMsg({ ok: true, text: 'Exported. Commit it to the target branch as .nevertwice/guardrails.json.' });
+    } catch (e) {
+      fail(e, 'Couldn’t export.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(file ?? '');
+      setMsg({ ok: true, text: 'Copied.' });
+    } catch {
+      setMsg({ ok: false, text: 'Copy isn’t allowed here. Select the text and copy it.' });
+    }
+  };
+  return (
+    <div>
+      <label style={{ display: 'grid', gap: 4, fontSize: 12, color: token('color.text.subtle', '#44546F') }}>
+        <strong style={{ color: token('color.text', '#172B4D'), fontSize: 14 }}>Protected code paths</strong>
+        <textarea value={globs} onChange={(e) => setGlobs(e.target.value)} rows={3} style={{ ...inputStyle, width: 360, fontFamily: 'monospace' }} />
+        One glob per line, e.g. **/ledger/** or src/payments/**. A change there needs an approver.
+      </label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, flexWrap: 'wrap' }}>
+        <button onClick={save} disabled={busy} style={secondaryButton}>Save paths</button>
+        <button onClick={exportFile} disabled={busy} style={{ background: token('color.background.brand.bold', '#0C66E4'), color: token('color.text.inverse', '#FFFFFF'), border: 'none', borderRadius: 4, padding: '8px 16px', fontWeight: 600, cursor: 'pointer' }}>
+          {busy ? 'Working…' : 'Export guardrails for Bitbucket'}
+        </button>
+        {msg ? <span role="status" style={{ color: msg.ok ? token('color.text.success', '#216E4E') : token('color.text.danger', '#AE2E24') }}>{msg.text}</span> : null}
+      </div>
+      {file ? (
+        <div style={{ marginTop: 12 }}>
+          <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+            <strong style={{ fontSize: 14 }}>.nevertwice/guardrails.json</strong>
+            <textarea readOnly value={file} rows={12} style={{ ...inputStyle, width: '100%', fontFamily: 'monospace', fontSize: 12 }} />
+          </label>
+          <button onClick={copy} style={{ ...secondaryButton, marginTop: 8 }}>Copy</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 const th = { textAlign: 'left' as const, fontSize: 12, color: token('color.text.subtle', '#44546F'), padding: '4px 12px 4px 0', position: 'relative' as const };
 const td = { padding: '4px 12px 4px 0' };
 const linkButton = { background: 'none', border: 'none', padding: 0, color: token('color.link', '#0C66E4'), cursor: 'pointer', font: 'inherit' };
@@ -333,6 +412,13 @@ export function App() {
               When a work item would repeat a sev-1 incident, only these people can acknowledge or override the alert. Everyone else can ask them for sign-off with one click. Every sign-off is saved with a reason, the approver’s name and role, and the time.
             </p>
             <ApproversForm />
+          </section>
+          <section style={card}>
+            <h3 style={{ marginTop: 0 }}>Bitbucket merge check</h3>
+            <p style={{ color: token('color.text.subtle', '#44546F'), marginTop: 0 }}>
+              The Never Twice for Bitbucket app blocks pull requests that would repeat a past incident. It reads its rules from the repository, so nothing leaves Atlassian: export the active guardrails, the approvers above and these paths, then commit the file to the branch pull requests merge into.
+            </p>
+            <BitbucketForm />
           </section>
           <section style={card}>
             <h3 style={{ marginTop: 0 }}>Rescan</h3>
