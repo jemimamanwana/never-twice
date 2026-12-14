@@ -1,0 +1,12 @@
+diff --git a/src/payments/tokenize.ts b/src/payments/tokenize.ts
+index 044dd2f..bdd697c 100644
+--- a/src/payments/tokenize.ts
++++ b/src/payments/tokenize.ts
+@@ -1,4 +1,7 @@
++import { logger } from '../logger';
++
+ export async function tokenize(vault: any, cardNumber: string, expiry: string) {
++  logger.info(`tokenizing card ${cardNumber} exp ${expiry}`);
+   const token = await vault.store({ cardNumber, expiry });
+   return token;
+ }

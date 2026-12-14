@@ -189,6 +189,18 @@ modules:
           type: string
           required: false
           description: A description of the planned work, if there is no issue yet
+    - key: check-diff
+      name: Check a code change
+      function: action-check-diff
+      actionVerb: GET
+      description: |
+        Check a code diff (git diff output) against payments guardrails: retries without an idempotency key, unsigned webhooks, card numbers in logs, protected paths. Cites the incident or decision each finding would repeat.
+      inputs:
+        diff:
+          title: Diff
+          type: string
+          required: true
+          description: Unified diff text, e.g. the output of git diff main...HEAD
     - key: record-decision
       name: Record decision
       function: action-record
@@ -257,6 +269,7 @@ modules:
       actions:
         - search-decisions
         - check-precedent
+        - check-diff
         - record-decision
         - explain-why
         - who-knows
@@ -266,6 +279,7 @@ modules:
       tools:
         - search-decisions
         - check-precedent
+        - check-diff
         - record-decision
         - explain-why
         - who-knows
@@ -290,6 +304,8 @@ modules:
       handler: index.searchDecisionsAction
     - key: action-check
       handler: index.checkPrecedentAction
+    - key: action-check-diff
+      handler: index.checkDiffAction
     - key: action-record
       handler: index.recordDecisionAction
     - key: action-explain

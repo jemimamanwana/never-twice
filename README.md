@@ -55,6 +55,19 @@ One alert per document (an ADR with three statements is one alert). An incident 
 
 Attach the gate: Jira settings → Issues → Workflows → the PAY workflow → Edit → select the *In Progress* transition → Validators → Add validator → **Never Twice gate** → Add → Update/Publish. Repeat for *Done*. Works in company-managed projects only (Forge workflow validators don't run in team-managed ones).
 
+### Code checks (check-diff)
+
+`check-diff` takes a unified diff (`git diff main...HEAD`) and runs four deterministic payment-code checkers (`src/code/`), then cites the guardrail each finding breaks:
+
+| Checker | Flags | Guardrail it cites (seed) |
+|---|---|---|
+| `retry-without-idempotency` | retry/backoff added around a payment call (Node loops, axios-retry, p-retry, Python urllib3 `Retry`/tenacity, Java `@Retryable`) with no idempotency key in sight | INC-12, ADR-007 |
+| `webhook-unsigned` | a webhook handler that reads the body with no signature/HMAC check | ADR-009 |
+| `pan-in-logs` | a log line with a card-number variable or a Luhn-valid literal, unmasked | ADR-005 |
+| `protected-path` | changes under configured globs (default `**/ledger/**`) | needs an approver |
+
+Example: *This would repeat INC-12 (sev-1, duplicate charges to customers). Retry added around a payment call without an idempotency key in src/payments/charge.ts:6. Needs sign-off from Head of Payments.* Tests run on real `git diff` output recorded by `scripts/fixtures/record-diffs.sh` (Node, Python, Java; flagged and clean cases).
+
 ## Rovo agent and MCP tools
 
 Five actions, shared by the **Never Twice** Rovo agent and the `rovo:mcp` server (Preview):
@@ -128,6 +141,7 @@ Measured on the dev site from the app's own logs (`npm run timings`): every hand
 | A repeat-incident card names the incident, severity and payments type | `src/ingest/guardrail.ts`, `repeatVerdict` in `src/engine/engine.ts` | `test/guardrails.test.ts` |
 | The gate blocks In Progress/Done only on open repeat-incident or conflict alerts, and fails open | `src/signoff/gate.ts`, `validateTransition` in `src/index.ts` | "Jira workflow gate" suite |
 | Only approvers sign off sev-1 guardrails; every sign-off has a reason, role and time | `src/signoff/policy.ts`, `setAlertState`/`overrideAlert` in `src/index.ts` | "sign-off authority" and "sign-off records" suites |
+| Code checkers flag retries without idempotency keys, unsigned webhooks, card numbers in logs and protected paths, and pass the fixed versions | `src/code/checkers.ts` | `test/code.test.ts` (recorded diffs in `test/fixtures/diffs/`) |
 | The panel has no axe violations in any state | `static/panel/src/Panel.tsx` | `static/panel/test/panel.a11y.test.tsx` |
 
 ## Security

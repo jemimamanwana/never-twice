@@ -1,0 +1,7 @@
+diff --git a/src/ledger/balances.ts b/src/ledger/balances.ts
+index ef6cb47..61d181b 100644
+--- a/src/ledger/balances.ts
++++ b/src/ledger/balances.ts
+@@ -1 +1 @@
+-export const balanceOf = (entries: { amount: number }[]) => entries.reduce((a, e) => a + e.amount, 0);
++export const balanceOf = (entries: { amount: number }[]) => entries.reduce((a, e) => a + Math.round(e.amount), 0);

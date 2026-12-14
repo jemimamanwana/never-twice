@@ -1,0 +1,8 @@
+diff --git a/src/ui/theme.ts b/src/ui/theme.ts
+index 77526ce..8cc20b2 100644
+--- a/src/ui/theme.ts
++++ b/src/ui/theme.ts
+@@ -1 +1,2 @@
+-export const colours = { primary: '#0C66E4' };
++export const colours = { primary: '#1D7AFC', accent: '#6E5DC6' };
++// Retry button copy lives in strings.ts

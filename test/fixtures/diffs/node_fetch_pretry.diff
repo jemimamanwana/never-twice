@@ -1,0 +1,16 @@
+diff --git a/src/checkout/pay.js b/src/checkout/pay.js
+index 2611083..7fa69c1 100644
+--- a/src/checkout/pay.js
++++ b/src/checkout/pay.js
+@@ -1,4 +1,9 @@
++import pRetry from 'p-retry';
++
+ export async function pay(order) {
+-  const r = await fetch('/api/payments', { method: 'POST', body: JSON.stringify(order) });
+-  return r.json();
++  return pRetry(async () => {
++    const r = await fetch('/api/payments', { method: 'POST', body: JSON.stringify(order) });
++    if (r.status >= 500) throw new Error('gateway error');
++    return r.json();
++  }, { retries: 3 });
+ }

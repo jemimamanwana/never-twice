@@ -4,7 +4,8 @@
 import api, { route } from '@forge/api';
 import { forgeClient } from '../forge/client';
 import { commentsAsUser, issueAsUser, userVisibility } from '../forge/asUser';
-import { ledgerStore, loadSettings, makeEngineDeps, withIndexing } from '../forge/app';
+import { ledgerStore, loadApprovers, loadProtectedPaths, loadSettings, makeEngineDeps, withIndexing } from '../forge/app';
+import { checkDiffAction as checkDiff } from './diff';
 import { twgFor } from '../forge/twg';
 import { adrWriterAsUser } from '../forge/adr';
 import { publishAdr } from '../adr/publish';
@@ -70,6 +71,12 @@ export const recordDecisionAction = (payload: any, context: any) =>
       ),
     );
   });
+
+export const checkDiffAction = (payload: any) =>
+  run('check-diff', async () => checkDiff({ diff: payload?.diff }, {
+    all: () => ledgerStore().listAll(), visible: userVisibility(),
+    approvers: await loadApprovers(), protectedPaths: await loadProtectedPaths(), site: await forgeClient().siteUrl(),
+  }));
 
 export const explainWhyAction = (payload: any, context: any) => run('explain-why', async () => explainWhy(payload ?? {}, await deps(context)));
 

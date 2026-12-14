@@ -480,4 +480,4 @@ export async function validateTransition(args: any) {
 
 // ---------- Rovo actions (also the MCP tools) ----------
 
-export { checkPrecedentAction, explainWhyAction, recordDecisionAction, searchDecisionsAction, whoKnowsAction } from './actions/forge';
+export { checkDiffAction, checkPrecedentAction, explainWhyAction, recordDecisionAction, searchDecisionsAction, whoKnowsAction } from './actions/forge';
