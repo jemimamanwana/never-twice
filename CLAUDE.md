@@ -50,7 +50,7 @@ Guardrail and incident types: **duplicate charge, chargeback spike, reconciliati
 - **Bonus 1, Best Agents:** `rovo:agent` + reusable `rovo:action`s
 - **Bonus 2, Best app with Atlassian MCP:** `rovo:mcp` exposing the same actions
 - **Bonus 3, Teamwork Graph:** consumes the TWG API to enrich who-knows, related work and goals (the ledger works without it)
-- **Bonus 4, Marketplace:** submitted for listing (review ticket link is enough)
+- **Bonus 4, Marketplace:** submitted for listing (review ticket link is enough). **Paid listing with the standard free trial**: multi-app (Jira + Confluence) Forge apps can't be listed free. **Never gate on the licence during Codegeist:** no `appIsLicensed` trigger filters, no `context.license` checks, no hidden or disabled features. Judges install from the installation link without a licence, so every feature must work unlicensed.
 
 > Note: an app can call the TWG API **or** provide a TWG connector, **not both**. We **consume** the API.
 
@@ -388,8 +388,8 @@ Show a live action in the first 15 seconds. Script it. Cut dead air.
 ## 9. Submission checklist
 - [ ] Installation link for judges (Forge "share app") + test-site instructions + the seed script, so judges can reproduce
 - [ ] Public YouTube video under 5 min
-- [ ] Devpost: category = Software Teams; bonuses = Agents, MCP, Teamwork Graph, Marketplace; explanation of how each bonus is met (module names + screenshots)
-- [ ] Marketplace: **paid listing with a free trial.** Apps that run in both Jira and Confluence can only be listed as paid; free listings aren't supported for multi-product apps. Set up the vendor account (including payment/billing details for paid apps), the listing (icon, screenshots, privacy policy, support contact) and pricing, with the standard Marketplace free trial so judges and early users pay nothing. Check the current paid-app requirements in the Marketplace partner docs before submitting (licensing: consider `filter: { appIsLicensed: true }` on triggers). **Submit by Dec 18** and grab the review-ticket link.
+- [ ] Devpost: category = Specialized Industries (payments); bonuses = Agents, MCP, Teamwork Graph, Marketplace; explanation of how each bonus is met (module names + screenshots)
+- [ ] Marketplace: **paid listing with a free trial.** Apps that run in both Jira and Confluence can only be listed as paid; free listings aren't supported for multi-product apps. Set up the vendor account (including payment/billing details for paid apps), the listing (icon, screenshots, privacy policy, support contact) and pricing, with the standard Marketplace free trial so judges and early users pay nothing. Check the current paid-app requirements in the Marketplace partner docs before submitting. **Never gate on the licence during Codegeist:** no `appIsLicensed` trigger filters, no `context.license` checks, no hidden or disabled features. Judges install from the installation link without a licence, so every feature must work unlicensed. **Submit by Dec 18** and grab the review-ticket link.
 - [ ] README: problem, architecture diagram, design choices, eval numbers, setup, MCP connection guide, limitations, license
 - [ ] Final run from a clean install on a second dev site
 
