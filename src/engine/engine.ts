@@ -133,8 +133,10 @@ export function sourceLabel(p: Precedent) {
 }
 
 /** "automatic" and "automatically", "payment" and "payments": one word to a reader, two stems to the tokenizer. */
+// Short words keep their ending: "one" isn't "on".
+const root = (w: string) => (w.length < 5 ? w.toLowerCase() : w.toLowerCase().replace(/ies$/, 'y').replace(/(ing|ed|ly|es|s)$/, '').replace(/e$/, ''));
 const sameWord = (a: string, b: string) => {
-  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  const [x, y] = [root(a), root(b)];
   return x === y || (Math.min(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x)));
 };
 

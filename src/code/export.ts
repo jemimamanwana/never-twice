@@ -8,10 +8,10 @@ import { sourceKeyOf } from '../ledger/store';
 import type { Precedent } from '../shared/types';
 
 /** The Jira work item a precedent came from ("PAY-1"), if it came from Jira. */
-const jiraKey = (p: Precedent) => sourceKeyOf(p).match(/^(?:jira|manual):([A-Z][A-Z0-9_]+-\d+)$/)?.[1];
+export const jiraKey = (p: Precedent) => sourceKeyOf(p).match(/^(?:jira|manual):([A-Z][A-Z0-9_]+-\d+)$/)?.[1];
 
 /** One entry per document (INC-12 is one guardrail, however many lessons it has); a Jira thread is its key. */
-const docOf = (p: Precedent) => p.guardrail?.incident ?? p.docRef ?? jiraKey(p) ?? sourceKeyOf(p);
+export const docOf = (p: Precedent) => p.guardrail?.incident ?? p.docRef ?? jiraKey(p) ?? sourceKeyOf(p);
 
 /**
  * Where a rule links back to: the Jira incident for an incident (people act on the issue, the

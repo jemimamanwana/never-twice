@@ -1,7 +1,15 @@
-// Never Twice HQ (jira:globalPage): what the ledger holds and what it has caught.
+// Never Twice HQ (jira:globalPage): guardrails and what they caught, the activity timeline, and
+// evidence packs for audits. Atlaskit components and design tokens, so light and dark themes follow Jira.
 import { invoke, router } from '@forge/bridge';
+import Button from '@atlaskit/button/new';
+import EmptyState from '@atlaskit/empty-state';
+import Heading from '@atlaskit/heading';
+import Lozenge from '@atlaskit/lozenge';
+import Select from '@atlaskit/select';
+import Tabs, { Tab, TabList, TabPanel } from '@atlaskit/tabs';
+import Textfield from '@atlaskit/textfield';
 import { token } from '@atlaskit/tokens';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 type AlertType = 'conflict' | 'repeat-incident' | 'related';
 type HqData = {
@@ -14,14 +22,7 @@ type HqData = {
   facets: { projects: string[]; spaces: string[] };
   siteUrl: string;
 };
-type Row = {
-  id: string; ref: string; kind: 'decision' | 'lesson' | 'constraint'; status: 'active' | 'superseded' | 'revoked';
-  title: string; statement: string; decided: string; deciders: string[]; source: { label: string; url: string }; supersededBy?: string;
-};
-type Filter = { query: string; kind: string; status: string; project: string };
 
-const TYPE_LABEL: Record<AlertType, string> = { conflict: 'Conflict', 'repeat-incident': 'Repeat incident', related: 'Related' };
-const KIND_LABEL = { decision: 'Decision', lesson: 'Lesson', constraint: 'Constraint' } as const;
 
 const t = {
   text: token('color.text', '#172B4D'),
@@ -32,10 +33,6 @@ const t = {
   link: token('color.link', '#0C66E4'),
 };
 const box = { border: `1px solid ${t.border}`, borderRadius: 8, padding: token('space.200', '16px') };
-const input = {
-  font: 'inherit', fontSize: 14, padding: '6px 8px', borderRadius: 3, color: t.text,
-  border: `2px solid ${token('color.border.input', '#8590A2')}`, background: token('color.background.input', '#FFFFFF'),
-};
 const linkBtn = { background: 'none', border: 'none', padding: 0, color: t.link, cursor: 'pointer', font: 'inherit' };
 
 /** Same-site links open without the external-link prompt when relative. */
@@ -48,15 +45,6 @@ function open(url: string) {
   }
 }
 
-const lozenge = (bg: string, fg: string) => ({
-  display: 'inline-block', padding: '0 4px', borderRadius: 3, fontSize: 11, fontWeight: 700, lineHeight: '16px',
-  background: bg, color: fg,
-});
-const TYPE_STYLE: Record<AlertType, React.CSSProperties> = {
-  conflict: lozenge(token('color.background.danger', '#FFECEB'), token('color.text.danger', '#AE2E24')),
-  'repeat-incident': lozenge(token('color.background.warning', '#FFF7D6'), token('color.text.warning', '#A54800')),
-  related: lozenge(token('color.background.neutral', '#091E420F'), t.subtle),
-};
 
 function Tile({ value, label, hint }: { value: number; label: string; hint?: string }) {
   return (
@@ -72,76 +60,307 @@ function Skeleton({ h = 16, w = '100%' }: { h?: number; w?: number | string }) {
   return <div aria-hidden style={{ height: h, width: w, borderRadius: 3, background: token('color.skeleton', '#091E420F'), marginBottom: 8 }} />;
 }
 
-function LedgerRow({ r }: { r: Row }) {
-  const old = r.status !== 'active';
+type GuardrailRow = {
+  ref: string; kind: 'incident' | 'decision'; title: string; statement: string; severity?: string; impact?: string;
+  incidentTypes: string[]; projects: string[]; decided: string; source: { label: string; url: string }; caughtJira: number; blocks: number;
+};
+type ActivityRow = {
+  id: string; at: string; type: string; issueKey: string; refs: string[]; alertType?: string; who?: string; role?: string; reason?: string; note?: string; rebuilt?: true;
+};
+type Option = { label: string; value: string };
+type Pack = { stem: string; json: string; markdown: string; sha256: string; guardrails: number };
+
+const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message.replace(/^.*Error: /, '') : fallback);
+
+/** Downloads where the iframe allows it; callers also show the text so it can be copied. */
+function download(name: string, text: string, type: string) {
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch { /* sandboxed: the text stays on screen */ }
+}
+
+const when = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+
+function Loading({ label }: { label: string }) {
+  return <div role="status" aria-busy="true" aria-label={label} style={{ paddingTop: 8 }}><Skeleton /><Skeleton w="80%" /><Skeleton w="90%" /></div>;
+}
+
+function Failed({ text, retry }: { text: string; retry: () => void }) {
+  return <div role="alert" style={{ ...box, color: t.danger, marginTop: 8 }}>{text} <Button appearance="subtle" onClick={retry}>Try again</Button></div>;
+}
+
+// ---------- Guardrails tab ----------
+
+const SEV_APPEARANCE: Record<string, 'removed' | 'moved' | 'default'> = { 'sev-1': 'removed', 'sev-2': 'moved', 'sev-3': 'default' };
+const all = (label: string): Option => ({ label, value: '' });
+
+function GuardrailsTab({ onPack }: { onPack: (ref: string) => void }) {
+  const [rows, setRows] = useState<GuardrailRow[] | null>(null);
+  const [site, setSite] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  const [sev, setSev] = useState<Option>(all('Any severity'));
+  const [project, setProject] = useState<Option>(all('All projects'));
+  const [type, setType] = useState<Option>(all('All incident types'));
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const r = (await invoke('getGuardrails')) as { rows: GuardrailRow[]; siteUrl: string };
+      setRows(r.rows);
+      setSite(r.siteUrl);
+    } catch (e) {
+      setError(errText(e, 'Couldn’t load guardrails.'));
+    }
+  }, []);
+  useEffect(() => void load(), [load]);
+
+  const opts = useMemo(() => {
+    const uniq = (xs: string[]) => [...new Set(xs)].sort().map((v) => ({ label: v, value: v }));
+    return {
+      sev: [all('Any severity'), ...uniq((rows ?? []).flatMap((r) => (r.severity ? [r.severity] : []))), { label: 'No severity (decisions)', value: 'none' }],
+      project: [all('All projects'), ...uniq((rows ?? []).flatMap((r) => r.projects))],
+      type: [all('All incident types'), ...uniq((rows ?? []).flatMap((r) => r.incidentTypes))],
+    };
+  }, [rows]);
+
+  if (error) return <Failed text={error} retry={load} />;
+  if (!rows) return <Loading label="Loading guardrails" />;
+  if (!rows.length) {
+    return <EmptyState header="No guardrails yet" description="Never Twice builds guardrails from postmortems, ADRs and decisions in Jira threads. Run a rescan from Never Twice settings, or record a decision from any work item." headingLevel={2} />;
+  }
+  const words = q.trim().toLowerCase();
+  const shown = rows.filter((r) =>
+    (!sev.value || (sev.value === 'none' ? !r.severity : r.severity === sev.value))
+    && (!project.value || r.projects.includes(project.value))
+    && (!type.value || r.incidentTypes.includes(type.value))
+    && (!words || `${r.ref} ${r.title} ${r.statement}`.toLowerCase().includes(words)));
+
   return (
-    <li style={{ padding: '12px 0', borderTop: `1px solid ${t.border}`, listStyle: 'none' }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-        <strong>{r.ref}</strong>
-        <span style={lozenge(token('color.background.neutral', '#091E420F'), t.subtle)}>{KIND_LABEL[r.kind]}</span>
-        {old ? <span style={lozenge(token('color.background.neutral', '#091E420F'), t.subtlest)}>{r.status}{r.supersededBy ? ` by ${r.supersededBy}` : ''}</span> : null}
-        <span style={{ color: t.subtlest, fontSize: 12 }}>{r.decided}{r.deciders.length ? ` · ${r.deciders.slice(0, 3).join(', ')}` : ''}</span>
+    <div>
+      <div role="search" style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 2fr) repeat(3, minmax(150px, 1fr))', gap: 8, margin: '12px 0' }}>
+        <Textfield aria-label="Search guardrails" placeholder="Search, e.g. retries" value={q} onChange={(e) => setQ((e.target as HTMLInputElement).value)} isCompact />
+        <Select aria-label="Severity" options={opts.sev} value={sev} onChange={(o) => setSev((o as Option) ?? all('Any severity'))} spacing="compact" />
+        <Select aria-label="Project" options={opts.project} value={project} onChange={(o) => setProject((o as Option) ?? all('All projects'))} spacing="compact" />
+        <Select aria-label="Incident type" options={opts.type} value={type} onChange={(o) => setType((o as Option) ?? all('All incident types'))} spacing="compact" />
       </div>
-      <div style={{ marginTop: 4, textDecoration: old ? 'line-through' : 'none', color: old ? t.subtle : t.text }}>{r.statement}</div>
-      <button style={{ ...linkBtn, fontSize: 12, marginTop: 4 }} onClick={() => open(r.source.url)}>{r.source.label} ↗</button>
-    </li>
+      <p role="status" style={{ color: t.subtlest, fontSize: 12, margin: '0 0 4px' }}>{shown.length} of {rows.length} active guardrails. Incidents first, by severity.</p>
+      {!shown.length ? <p style={{ color: t.subtle }}>Nothing matches these filters.</p> : null}
+      <ul style={{ margin: 0, padding: 0 }}>
+        {shown.map((r) => (
+          <li key={r.ref} style={{ listStyle: 'none', padding: '12px 0', borderTop: `1px solid ${t.border}` }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <strong>{r.ref}</strong>
+              <Lozenge appearance={r.kind === 'incident' ? 'moved' : 'default'}>{r.kind === 'incident' ? 'Incident' : 'Decision'}</Lozenge>
+              {r.severity ? <Lozenge appearance={SEV_APPEARANCE[r.severity] ?? 'default'} isBold>{r.severity}</Lozenge> : null}
+              {r.incidentTypes.slice(0, 3).map((x) => <Lozenge key={x}>{x}</Lozenge>)}
+            </div>
+            <div style={{ marginTop: 4, fontWeight: 600 }}>{r.title}</div>
+            {r.statement !== r.title ? <div style={{ color: t.subtle }}>{r.statement}</div> : null}
+            {r.impact ? <div style={{ fontSize: 12, color: t.subtle, marginTop: 2 }}>Impact: {r.impact}</div> : null}
+            <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', fontSize: 12, color: t.subtlest, marginTop: 6 }}>
+              <span title="Work items where it raised a repeat-incident or conflict alert that wasn't dismissed">Caught in Jira: <strong style={{ color: t.text }}>{r.caughtJira}</strong></span>
+              <span title="Transitions the workflow gate refused">Gate blocks: <strong style={{ color: t.text }}>{r.blocks}</strong></span>
+              <span title="Bitbucket results stay on each pull request: the apps don't call each other (Runs on Atlassian)">Bitbucket: on each pull request</span>
+              <span>Since {r.decided}</span>
+              <button style={{ ...linkBtn, fontSize: 12 }} onClick={() => open(r.source.url.startsWith('http') ? r.source.url : `${site}${r.source.url}`)}>{r.source.label} ↗</button>
+              <Button appearance="subtle" spacing="compact" onClick={() => onPack(r.ref)}>Export evidence pack</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
+
+// ---------- Activity tab ----------
+
+const EVENT: Record<string, { label: string; appearance: 'default' | 'inprogress' | 'moved' | 'new' | 'removed' | 'success' }> = {
+  'alert-raised': { label: 'Alert raised', appearance: 'moved' },
+  'gate-blocked': { label: 'Transition blocked', appearance: 'removed' },
+  acknowledged: { label: 'Acknowledged', appearance: 'success' },
+  overridden: { label: 'Overridden', appearance: 'new' },
+  dismissed: { label: 'Dismissed', appearance: 'default' },
+  reopened: { label: 'Reopened', appearance: 'inprogress' },
+  'signoff-requested': { label: 'Sign-off requested', appearance: 'inprogress' },
+};
+const ALERT_LABEL: Record<string, string> = { 'repeat-incident': 'repeat incident', conflict: 'conflict', related: 'related' };
+
+function ActivityTab() {
+  const [rows, setRows] = useState<ActivityRow[] | null>(null);
+  const [site, setSite] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const r = (await invoke('getActivity')) as { rows: ActivityRow[]; siteUrl: string };
+      setRows(r.rows);
+      setSite(r.siteUrl);
+    } catch (e) {
+      setError(errText(e, 'Couldn’t load activity.'));
+    }
+  }, []);
+  useEffect(() => void load(), [load]);
+  if (error) return <Failed text={error} retry={load} />;
+  if (!rows) return <Loading label="Loading activity" />;
+  if (!rows.length) {
+    return <EmptyState header="Nothing has happened yet" description="Alerts, blocked transitions, sign-offs and overrides show up here as soon as a work item matches a guardrail." headingLevel={2} />;
+  }
+  return (
+    <ol style={{ margin: '12px 0 0', padding: 0 }} aria-label="Activity, newest first">
+      {rows.map((r) => {
+        const ev = EVENT[r.type] ?? { label: r.type, appearance: 'default' as const };
+        return (
+          <li key={r.id} style={{ listStyle: 'none', padding: '10px 0', borderTop: `1px solid ${t.border}`, display: 'grid', gridTemplateColumns: '150px 1fr', gap: 12 }}>
+            <time dateTime={r.at} style={{ fontSize: 12, color: t.subtlest }}>{when(r.at)}</time>
+            <div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Lozenge appearance={ev.appearance}>{ev.label}</Lozenge>
+                <button style={{ ...linkBtn, fontWeight: 600 }} onClick={() => open(`${site}/browse/${r.issueKey}`)}>{r.issueKey}</button>
+                <span style={{ color: t.subtle }}>
+                  {r.type === 'alert-raised' && r.alertType ? `${ALERT_LABEL[r.alertType] ?? r.alertType} with ` : 'on '}{r.refs.join(', ')}
+                </span>
+              </div>
+              {r.who ? <div style={{ fontSize: 12, color: t.subtle, marginTop: 2 }}>By {r.who}{r.role ? ` (${r.role})` : ''}</div> : null}
+              {r.reason ? <div style={{ fontSize: 12, marginTop: 2 }}>Reason: {r.reason}</div> : null}
+              {r.type === 'overridden' && r.note ? <div style={{ fontSize: 12, marginTop: 2 }}>New decision: {r.note}</div> : null}
+              {r.type === 'gate-blocked' && r.note ? <div style={{ fontSize: 12, color: t.subtle, marginTop: 2 }}>Move to {r.note === 'done' ? 'a Done' : 'an In Progress'} status refused</div> : null}
+              {r.rebuilt ? <div style={{ fontSize: 11, color: t.subtlest, marginTop: 2 }}>From the alert record (before the activity log started)</div> : null}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+// ---------- Evidence tab ----------
+
+const today = () => new Date().toISOString().slice(0, 10);
+const daysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+
+function EvidenceTab({ preset }: { preset: string | null }) {
+  const [refs, setRefs] = useState<Option[]>([]);
+  const [mode, setMode] = useState<'guardrail' | 'range'>(preset ? 'guardrail' : 'guardrail');
+  const [ref, setRef] = useState<Option | null>(preset ? { label: preset, value: preset } : null);
+  const [from, setFrom] = useState(daysAgo(30));
+  const [to, setTo] = useState(today());
+  const [busy, setBusy] = useState(false);
+  const [pack, setPack] = useState<Pack | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    invoke('getGuardrails').then((r) => setRefs(((r as { rows: GuardrailRow[] }).rows).map((g) => ({ label: `${g.ref}: ${g.title}`, value: g.ref })))).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (preset) { setMode('guardrail'); setRef({ label: preset, value: preset }); setPack(null); }
+  }, [preset]);
+
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    setPack(null);
+    try {
+      const p = (await invoke('exportEvidence', mode === 'guardrail' ? { ref: ref?.value } : { from, to })) as Pack;
+      setPack(p);
+      download(`${p.stem}.md`, p.markdown, 'text/markdown');
+      download(`${p.stem}.json`, p.json, 'application/json');
+    } catch (e) {
+      setError(errText(e, 'Couldn’t build the evidence pack.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const radio = (value: 'guardrail' | 'range', label: string) => (
+    <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+      <input type="radio" name="scope" value={value} checked={mode === value} onChange={() => setMode(value)} /> {label}
+    </label>
+  );
+
+  return (
+    <div style={{ marginTop: 12, maxWidth: 720 }}>
+      <p style={{ color: t.subtle, marginTop: 0 }}>
+        An evidence pack is a Markdown report and a JSON file for payments audits: the incident, the control, evidence it operated
+        (alerts and blocked transitions), and every exception approved (who, role, reason, when). It carries a SHA-256 hash; anyone can
+        check it later with <code>node scripts/verify-pack.mjs pack.json</code>. Built inside Atlassian; nothing is sent anywhere.
+      </p>
+      <fieldset style={{ border: 'none', padding: 0, margin: '0 0 12px', display: 'flex', gap: 24 }}>
+        <legend style={{ fontWeight: 600, marginBottom: 8 }}>What to include</legend>
+        {radio('guardrail', 'One guardrail')}
+        {radio('range', 'Everything in a date range')}
+      </fieldset>
+      {mode === 'guardrail' ? (
+        <div style={{ maxWidth: 480 }}>
+          <Select aria-label="Guardrail" options={refs} value={ref} onChange={(o) => setRef(o as Option)} placeholder="Choose a guardrail, e.g. INC-12" />
+        </div>
+      ) : (
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>From<Textfield type="date" value={from} max={to} onChange={(e) => setFrom((e.target as HTMLInputElement).value)} isCompact /></label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>To<Textfield type="date" value={to} min={from} onChange={(e) => setTo((e.target as HTMLInputElement).value)} isCompact /></label>
+        </div>
+      )}
+      <div style={{ marginTop: 16 }}>
+        <Button appearance="primary" onClick={run} isDisabled={busy || (mode === 'guardrail' ? !ref : !from || !to || from > to)}>
+          {busy ? 'Building…' : 'Export evidence pack'}
+        </Button>
+      </div>
+      {error ? <p role="alert" style={{ color: t.danger }}>{error}</p> : null}
+      {pack ? (
+        <div role="status" style={{ ...box, marginTop: 16 }}>
+          <strong>{pack.stem}.md and .json</strong> ({pack.guardrails} guardrail{pack.guardrails === 1 ? '' : 's'}).
+          <div style={{ fontSize: 12, color: t.subtle, margin: '4px 0 8px', wordBreak: 'break-all' }}>SHA-256: <code>{pack.sha256}</code></div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button onClick={() => download(`${pack.stem}.md`, pack.markdown, 'text/markdown')}>Download Markdown</Button>
+            <Button onClick={() => download(`${pack.stem}.json`, pack.json, 'application/json')}>Download JSON</Button>
+          </div>
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, marginTop: 12 }}>
+            Markdown (if your browser blocks downloads, copy it from here)
+            <textarea readOnly value={pack.markdown} rows={14} style={{ width: '100%', fontFamily: 'monospace', fontSize: 12, color: t.text, background: token('color.background.input', '#FFFFFF'), border: `1px solid ${t.border}`, borderRadius: 3 }} />
+          </label>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------- page ----------
 
 export function Hq() {
   const [data, setData] = useState<HqData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [rowsError, setRowsError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>({ query: '', kind: '', status: 'active', project: '' });
-  const seq = useRef(0);
+  const [tab, setTab] = useState(0);
+  const [preset, setPreset] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
     try {
       setData((await invoke<HqData>('getHq')) as HqData);
     } catch {
-      setError('Couldn’t load Never Twice HQ. Try again in a moment.');
+      setError('Couldn’t load the numbers. Try again in a moment.');
     }
   }, []);
-
-  const search = useCallback(async (f: Filter) => {
-    const mine = ++seq.current; // drop answers to older searches
-    setRowsError(null);
-    try {
-      const r = (await invoke<{ rows: Row[] }>('browseLedger', f)) as { rows: Row[] };
-      if (mine === seq.current) setRows(r.rows);
-    } catch {
-      if (mine === seq.current) setRowsError('Couldn’t load decisions. Try again.');
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
-  // Typing waits a moment; menus apply at once.
-  useEffect(() => {
-    const id = setTimeout(() => void search(filter), filter.query ? 300 : 0);
-    return () => clearTimeout(id);
-  }, [filter, search]);
-
-  const set = (k: keyof Filter) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setFilter({ ...filter, [k]: e.target.value });
+  useEffect(() => void load(), [load]);
 
   return (
-    <main style={{ fontFamily: token('font.family.body', 'system-ui, sans-serif'), color: t.text, padding: token('space.300', '24px'), maxWidth: 960 }}>
-      <h1 style={{ marginTop: 0, fontSize: 24 }}>Never Twice HQ</h1>
-      <p style={{ color: t.subtle, marginTop: -8 }}>Your team’s decisions and incident lessons, and the work they’ve stopped from repeating history.</p>
+    <main style={{ fontFamily: token('font.family.body', 'system-ui, sans-serif'), color: t.text, padding: token('space.300', '24px'), maxWidth: 1040 }}>
+      <Heading size="large" as="h1">Never Twice HQ</Heading>
+      <p style={{ color: t.subtle, margin: '4px 0 16px' }}>Your payments guardrails, what they’ve caught, and the evidence for your next audit.</p>
 
-      {error ? (
-        <div role="alert" style={{ ...box, color: t.danger, marginBottom: 16 }}>
-          {error} <button style={linkBtn} onClick={load}>Retry</button>
-        </div>
-      ) : null}
-
-      <section aria-label="Alert stats" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
+      {error ? <Failed text={error} retry={load} /> : null}
+      <section aria-label="Totals" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
         {data ? (
           <>
-            <Tile value={data.ledger.total} label="In the ledger" hint={`${data.ledger.byKind.decision ?? 0} decisions · ${data.ledger.byKind.lesson ?? 0} lessons`} />
-            <Tile value={data.alerts.raised} label="Alerts raised" hint={`on ${data.alerts.issues} work item${data.alerts.issues === 1 ? '' : 's'}`} />
-            <Tile value={data.alerts.caught} label="Conflicts caught" hint={`${data.alerts.byType.conflict} conflicts · ${data.alerts.byType['repeat-incident']} repeat incidents`} />
+            <Tile value={data.ledger.byStatus.active ?? data.ledger.total} label="Active guardrails" hint={`${data.ledger.byKind.lesson ?? 0} incident lessons · ${data.ledger.byKind.decision ?? 0} decisions`} />
+            <Tile value={data.alerts.caught} label="Caught in Jira" hint={`${data.alerts.byType['repeat-incident']} repeat incidents · ${data.alerts.byType.conflict} conflicts`} />
+            <Tile value={data.alerts.byState.acknowledged} label="Signed off" hint="Acknowledged with a reason" />
             <Tile value={data.alerts.overrides} label="Overrides" hint="Recorded as new decisions" />
           </>
         ) : !error ? (
@@ -149,56 +368,16 @@ export function Hq() {
         ) : null}
       </section>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(240px, 1fr)', gap: 24, alignItems: 'start' }}>
-        <section aria-labelledby="ledger-h">
-          <h2 id="ledger-h" style={{ fontSize: 18, margin: '0 0 8px' }}>Decision ledger</h2>
-          <div role="search" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-            <input aria-label="Search decisions" placeholder="Search, e.g. payment retries" value={filter.query} onChange={set('query')} style={{ ...input, flex: '1 1 200px' }} />
-            <select aria-label="Kind" value={filter.kind} onChange={set('kind')} style={input}>
-              <option value="">All kinds</option><option value="decision">Decisions</option><option value="lesson">Lessons</option><option value="constraint">Constraints</option>
-            </select>
-            <select aria-label="Status" value={filter.status} onChange={set('status')} style={input}>
-              <option value="">Any status</option><option value="active">Active</option><option value="superseded">Superseded</option><option value="revoked">Revoked</option>
-            </select>
-            <select aria-label="Project" value={filter.project} onChange={set('project')} style={input}>
-              <option value="">All projects</option>
-              {(data?.facets.projects ?? []).map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-          </div>
-          {rowsError ? <p role="alert" style={{ color: t.danger }}>{rowsError} <button style={linkBtn} onClick={() => search(filter)}>Retry</button></p> : null}
-          {!rows && !rowsError ? <div aria-busy="true" role="status" aria-label="Loading decisions"><Skeleton /><Skeleton w="80%" /><Skeleton w="90%" /></div> : null}
-          {rows && rows.length === 0 ? (
-            <p role="status" style={{ color: t.subtle }}>
-              {filter.query ? <>No recorded decision matches “{filter.query}”. Record one from any work item, or ask the Never Twice agent in Rovo.</> : <>Nothing matches these filters.</>}
-            </p>
-          ) : null}
-          {rows && rows.length ? (
-            <>
-              <p role="status" style={{ color: t.subtlest, fontSize: 12, margin: '0 0 4px' }}>{rows.length} shown{filter.query ? ', most relevant first' : ', newest first'}</p>
-              <ul style={{ margin: 0, padding: 0 }}>{rows.map((r) => <LedgerRow key={r.id} r={r} />)}</ul>
-            </>
-          ) : null}
-        </section>
-
-        <section aria-labelledby="recent-h" style={box}>
-          <h2 id="recent-h" style={{ fontSize: 16, margin: '0 0 8px' }}>Recent alerts</h2>
-          {!data && !error ? <><Skeleton /><Skeleton w="60%" /></> : null}
-          {data && data.recent.length === 0 ? <p style={{ color: t.subtle, margin: 0 }}>No alerts yet. Never Twice checks every work item when it’s created or edited.</p> : null}
-          <ul style={{ margin: 0, padding: 0 }}>
-            {data?.recent.map((a) => (
-              <li key={`${a.issueKey}-${a.at}-${a.ref}`} style={{ listStyle: 'none', padding: '8px 0', borderTop: `1px solid ${t.border}` }}>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button style={{ ...linkBtn, fontWeight: 600 }} onClick={() => open(`${data.siteUrl}/browse/${a.issueKey}`)}>{a.issueKey}</button>
-                  <span style={TYPE_STYLE[a.type]}>{TYPE_LABEL[a.type]}</span>
-                  {a.ref ? <span style={{ fontSize: 12, color: t.subtlest }}>vs {a.ref}</span> : null}
-                  {a.state !== 'open' ? <span style={{ fontSize: 12, color: t.subtlest }}>· {a.state}</span> : null}
-                </div>
-                {a.verdict ? <div style={{ fontSize: 12, color: t.subtle, marginTop: 2 }}>{a.verdict}</div> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+      <Tabs id="hq-tabs" selected={tab} onChange={(i) => setTab(i)}>
+        <TabList>
+          <Tab>Guardrails</Tab>
+          <Tab>Activity</Tab>
+          <Tab>Evidence</Tab>
+        </TabList>
+        <TabPanel><div style={{ width: '100%' }}><GuardrailsTab onPack={(r) => { setPreset(r); setTab(2); }} /></div></TabPanel>
+        <TabPanel><div style={{ width: '100%' }}><ActivityTab /></div></TabPanel>
+        <TabPanel><div style={{ width: '100%' }}><EvidenceTab preset={preset} /></div></TabPanel>
+      </Tabs>
     </main>
   );
 }

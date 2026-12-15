@@ -79,6 +79,13 @@ describe('issue panel accessibility (axe)', () => {
     await check('alerts');
   });
 
+  it('a title cut from its statement is replaced by the full sentence, shown once', async () => {
+    const statement = 'We do not accept unsigned webhooks from any partner, including during onboarding or in a pilot.';
+    await mount({ ...alerts, alerts: [{ ...alerts.alerts[0], precedent: card({ title: 'We do not accept unsigned webhooks from any partner, including during…', statement }) }] });
+    expect(screen.getAllByText(statement)).toHaveLength(1);
+    expect(screen.queryByText(/including during…/)).toBeNull();
+  });
+
   it('alerts with rationale, reasons and resolved items expanded', async () => {
     await mount(alerts);
     for (const b of screen.getAllByText('Show more')) fireEvent.click(b);

@@ -9,6 +9,8 @@ import { mergeGuardrails } from '../ingest/guardrail';
 import { DEFAULT_SCOPE, parseScope, type IngestScope } from '../ingest/scope';
 import { parseApprovers, type Approver } from '../signoff/policy';
 import type { ProtectedPath } from '../code/checkers';
+import { newEvent, precedentIdsOf } from '../activity/log';
+import { logActivity } from './activity';
 import type { Guardrail, Precedent } from '../shared/types';
 import type { AtlassianClient } from '../ingest/sources';
 import { IndexingStore } from '../ledger/indexingStore';
@@ -139,5 +141,10 @@ export async function checkIssue(issueKey: string, client: AtlassianClient = for
   const json = await client.getIssue(issueKey);
   if (!json) return null;
   const matches = await checkWorkItem(workItemFromApi(json), makeEngineDeps(), await loadSettings());
-  return reconcile(alertStore(), issueKey, matches);
+  const before = new Set((await alertStore().listByIssue(issueKey)).map((a) => a.id));
+  const alerts = await reconcile(alertStore(), issueKey, matches);
+  for (const a of alerts.filter((x) => !before.has(x.id))) {
+    await logActivity(newEvent({ type: 'alert-raised', at: a.createdAt, issueKey, alertId: a.id, alertType: a.type, precedentIds: precedentIdsOf(a) }));
+  }
+  return alerts;
 }

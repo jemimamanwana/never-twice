@@ -143,8 +143,9 @@ function AlertCard({ a, busy, act, auth }: { a: PanelAlert; busy: Busy; act: Act
           {g.owner.length ? <><dt>Guardrail owner</dt><dd>{listJoin(g.owner)}</dd></> : null}
         </dl>
       ) : null}
-      <p className="title">{p.title}</p>
-      {p.statement !== p.title ? <p className="statement">{p.statement}</p> : null}
+      {/* A title cut from the statement ("…including during…") would just repeat it: show the sentence once. */}
+      {titleIsCut(p) ? <p className="title">{p.statement}</p> : <p className="title">{p.title}</p>}
+      {!titleIsCut(p) && p.statement !== p.title ? <p className="statement">{p.statement}</p> : null}
 
       {supporting.map((s) => (
         <div className="supporting" key={s.precedent.id}>
@@ -266,6 +267,9 @@ function AlertCard({ a, busy, act, auth }: { a: PanelAlert; busy: Busy; act: Act
     </article>
   );
 }
+
+export const titleIsCut = (p: { title: string; statement: string }) =>
+  p.title.endsWith('…') && p.statement.startsWith(p.title.slice(0, -1).trimEnd());
 
 /** "2 guardrails to check: 1 repeat incident and 1 conflict." Counted by type, never lumped together; repeats first. */
 function summaryOf(open: PanelAlert[]) {
