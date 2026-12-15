@@ -130,6 +130,8 @@ describe('engine', () => {
   it('collapses word variants and keeps source labels free of repeated keys', () => {
     expect(distinctWords(['automatically', 'client', 'automatic', 'payments', 'payment', 'card'])).toEqual(['automatic', 'client', 'payment', 'card']);
     expect(distinctWords(['on', 'one'])).toEqual(['on', 'one']);
+    expect(distinctWords(['retries', 'retry', 'charging', 'charge', 'charged'])).toEqual(['retry', 'charge']);
+    expect(distinctWords(['card', 'care', 'ledger', 'led'])).toEqual(['card', 'care', 'ledger', 'led']);
   });
 
   it('never alerts an issue against decisions recorded on that same issue', async () => {

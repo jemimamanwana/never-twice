@@ -22,6 +22,10 @@ import { incidentTypeLabel, incidentTypesOf } from './shared/payments';
 import { gateDecision, GATED_CATEGORIES, type GateAlert } from './signoff/gate';
 import { authorize, needsSignoff, rolesOf } from './signoff/policy';
 import { signoffComment } from './signoff/comment';
+import { newEvent, precedentIdsOf, withHistory, type ActivityEvent } from './activity/log';
+import { activityStore, logActivity } from './forge/activity';
+import { buildPack, markdownFile, type PackScope } from './evidence/pack';
+import { guardrailRows, activityRows } from './hq/activity';
 import type { Guardrail } from './shared/types';
 import type { Precedent } from './shared/types';
 
@@ -236,7 +240,13 @@ resolver.define('setAlertState', async (req) => {
   const ok = authorize(action, { actorId: req.context.accountId, approvers: await loadApprovers(), guardrail: await alertGuardrail(alert), reason });
   if (!ok.ok) throw new Error(ok.error);
   const name = await myName();
-  await setState(alertStore(), key, id, state as 'acknowledged' | 'dismissed' | 'open', req.context.accountId!, reason.slice(0, 500) || (action === 'dismiss' ? 'Not relevant' : ''), undefined, { role: ok.role, name });
+  const saved = reason.slice(0, 500) || (action === 'dismiss' ? 'Not relevant' : '');
+  await setState(alertStore(), key, id, state as 'acknowledged' | 'dismissed' | 'open', req.context.accountId!, saved, undefined, { role: ok.role, name });
+  await logActivity(newEvent({
+    type: action === 'acknowledge' ? 'acknowledged' : action === 'dismiss' ? 'dismissed' : 'reopened',
+    issueKey: key, alertId: id, alertType: alert.type, precedentIds: precedentIdsOf(alert), by: req.context.accountId!,
+    ...(name ? { name } : {}), ...(ok.role ? { role: ok.role } : {}), ...(saved && action !== 'reopen' ? { reason: saved } : {}),
+  }));
   return panelData(key, req.context);
 });
 
@@ -268,6 +278,11 @@ resolver.define('overrideAlert', async (req) => {
       { ledger, writer: adrWriterAsUser(site), known: () => ledgerStore().listAll() },
     );
   });
+  await logActivity(newEvent({
+    type: 'overridden', issueKey: key, alertId: existing.id, alertType: existing.type, precedentIds: precedentIdsOf(existing),
+    by: req.context.accountId!, ...(displayName ? { name: displayName } : {}), ...(ok.role ? { role: ok.role } : {}),
+    note: statement.slice(0, 1000), ...(typeof rationale === 'string' && rationale.trim() ? { reason: rationale.trim().slice(0, 1000) } : {}),
+  }));
   if (!adr.ok) console.warn(`override ${key}: no ADR page`, adr.reason);
   const data = { ...(await panelData(key, req.context)), adr: adr.ok ? { ref: adr.ref, url: adr.url } : { error: adr.reason } };
   console.log(`override ${key} ${group}`, `ms=${Date.now() - t0}`);
@@ -294,6 +309,7 @@ resolver.define('requestSignoff', async (req) => {
   if (!res.ok) throw new Error('Couldn’t post the sign-off request. Check you can comment on this issue.');
   const comment = await res.json();
   await recordSignoffRequest(alertStore(), key, id, req.context.accountId!, comment?.id ? String(comment.id) : undefined);
+  await logActivity(newEvent({ type: 'signoff-requested', issueKey: key, alertId: id, alertType: alert.type, precedentIds: precedentIdsOf(alert), by: req.context.accountId! }));
   return panelData(key, req.context);
 });
 
@@ -344,6 +360,55 @@ resolver.define('getHq', async () => {
     facets: facets(all),
     siteUrl: await forgeClient().siteUrl(),
   };
+});
+
+/** What HQ's Guardrails, Activity and Evidence tabs may show: precedents, alerts and events the viewer can open. */
+async function visibleHistory() {
+  const [alerts, all, logged] = await Promise.all([new KvsAlertStore().listAll(), ledgerStore().listAll(), activityStore().list()]);
+  const canSee = issueVisibility();
+  const keys = [...new Set([...alerts.map((a) => a.issueKey), ...logged.map((e) => e.issueKey)])];
+  const ok = new Set((await Promise.all(keys.map(async (k) => ((await canSee(k)) ? k : null)))).filter((k): k is string => !!k));
+  const precedents = await userVisibility()(all);
+  const seen = new Set(precedents.map((p) => p.id));
+  const shownAlerts = alerts.filter((a) => ok.has(a.issueKey));
+  const events = withHistory(logged.filter((e) => ok.has(e.issueKey)), shownAlerts)
+    .map((e): ActivityEvent => ({ ...e, precedentIds: e.precedentIds.filter((id) => seen.has(id)) }))
+    .filter((e) => e.precedentIds.length);
+  return { precedents, alerts: shownAlerts, events };
+}
+
+resolver.define('getGuardrails', async () => {
+  const h = await visibleHistory();
+  return { rows: guardrailRows(h.precedents, h.alerts, h.events), siteUrl: await forgeClient().siteUrl() };
+});
+
+resolver.define('getActivity', async () => {
+  const h = await visibleHistory();
+  return { rows: activityRows(h.events, h.precedents), siteUrl: await forgeClient().siteUrl() };
+});
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Evidence pack for one guardrail ({ ref }) or a date range ({ from, to } as YYYY-MM-DD, inclusive). */
+resolver.define('exportEvidence', async (req) => {
+  const p = (req.payload ?? {}) as { ref?: unknown; from?: unknown; to?: unknown };
+  let scope: PackScope;
+  if (typeof p.ref === 'string' && p.ref.trim()) {
+    scope = { kind: 'guardrail', ref: p.ref.trim().slice(0, 120) };
+  } else if (typeof p.from === 'string' && typeof p.to === 'string' && DAY.test(p.from) && DAY.test(p.to) && p.from <= p.to) {
+    scope = { kind: 'range', from: `${p.from}T00:00:00.000Z`, to: `${p.to}T23:59:59.999Z` };
+  } else {
+    throw new Error('Pick a guardrail, or a start and end date');
+  }
+  if (!req.context.accountId) throw new Error('Sign in to export an evidence pack');
+  const h = await visibleHistory();
+  const pack = buildPack({
+    scope, precedents: h.precedents, alerts: h.alerts, events: h.events,
+    site: await forgeClient().siteUrl(), generatedBy: { accountId: req.context.accountId, ...(await myName().then((n) => (n ? { name: n } : {}))) },
+  });
+  const stem = `never-twice-evidence-${scope.kind === 'guardrail' ? scope.ref.replace(/[^\w.-]+/g, '_') : `${p.from}_to_${p.to}`}`;
+  console.log(`evidence pack ${scope.kind} guardrails=${pack.data.guardrails.length}`);
+  return { stem, json: JSON.stringify(pack, null, 2) + '\n', markdown: markdownFile(pack), sha256: pack.sha256, guardrails: pack.data.guardrails.length };
 });
 
 resolver.define('browseLedger', async (req) => {
@@ -488,6 +553,11 @@ export async function validateTransition(args: any) {
       return { type: a.type, state: a.state, ref: g?.incident ?? a.id.slice(a.id.indexOf('#') + 1), verdict: a.verdict, needsSignoff: needsSignoff(g, approvers), roles: rolesOf(approvers) };
     }));
     const out = gateDecision(category, view);
+    if (!out.result) {
+      for (const a of (alerts ?? []).filter((x) => x.state === 'open' && x.type !== 'related')) {
+        await logActivity(newEvent({ type: 'gate-blocked', issueKey: key, alertId: a.id, alertType: a.type, precedentIds: precedentIdsOf(a), note: category, ...(args?.user?.accountId ? { by: String(args.user.accountId) } : {}) }));
+      }
+    }
     console.log(`gate ${key} -> ${category}: ${out.result ? 'allowed' : 'blocked'}`, `ms=${Date.now() - t0}`);
     return out;
   } catch (e) {
