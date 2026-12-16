@@ -363,6 +363,7 @@ permissions:
     - read:confluence-content.summary
     - read:page:confluence
     - write:page:confluence
+    - delete:page:confluence               # "Clear demo" deletes only the pages "Load the demo company" created
     - read:comment:confluence
     - read:space:confluence
     - search:confluence

@@ -340,6 +340,88 @@ function RunLine({ s }: { s: RescanStatus }) {
   return <p>Last {s.trigger} rescan finished {when(s.finishedAt)}. {summary}.</p>;
 }
 
+type DemoState = {
+  projectKey: string; spaceKey: string; state: 'queued' | 'loading' | 'loaded' | 'clearing' | 'cleared' | 'failed';
+  issues: Record<string, string>; pages: Record<string, string>; error?: string; startedAt?: string; finishedAt?: string; runs: number[];
+};
+type Demo = { state: DemoState | null; size: { pages: number; issues: number; people: number } };
+const demoBusy = (s?: DemoState | null) => !!s && ['queued', 'loading', 'clearing'].includes(s.state);
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+/** "Load the demo company": the fictional Kopano Pay, into an empty project and a space the admin names. */
+function DemoForm() {
+  const [demo, setDemo] = useState<Demo | null>(null);
+  const [project, setProject] = useState('');
+  const [space, setSpace] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const refresh = useCallback(async () => {
+    try {
+      const d = (await invoke('getDemo')) as Demo;
+      setDemo(d);
+      if (d.state) { setProject((p) => p || d.state!.projectKey); setSpace((x) => x || d.state!.spaceKey); }
+    } catch {
+      setMsg({ ok: false, text: 'Couldn’t read the demo status.' });
+    }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!demoBusy(demo?.state)) return;
+    const id = setInterval(refresh, 3000);
+    return () => clearInterval(id);
+  }, [demo?.state, refresh]);
+
+  const send = async (fn: 'loadDemoCompany' | 'clearDemoCompany') => {
+    setSending(true);
+    setMsg(null);
+    try {
+      setDemo((await invoke(fn, fn === 'loadDemoCompany' ? { projectKey: project, spaceKey: space } : {})) as Demo);
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message.replace(/^.*Error: /, '') : 'That didn’t go through. Try again.' });
+    } finally {
+      setSending(false);
+    }
+  };
+  if (!demo) return msg ? <p style={{ color: token('color.text.danger', '#AE2E24') }}>{msg.text}</p> : <p>Loading…</p>;
+  const s = demo.state;
+  const made = s ? `${Object.keys(s.pages).length} of ${demo.size.pages} pages, ${Object.keys(s.issues).length} of ${demo.size.issues} work items` : '';
+  const line = !s ? null
+    : s.state === 'queued' ? 'Queued. It starts within a minute.'
+    : s.state === 'loading' ? `Writing the demo company… ${made}.`
+    : s.state === 'loaded' ? `Loaded into ${s.projectKey} and ${s.spaceKey}: ${made}, then read into the ledger. Last load took ${secs(s.runs[s.runs.length - 1] ?? 0)}${s.runs.length > 1 ? ` (runs so far: ${s.runs.map(secs).join(', ')})` : ''}.`
+    : s.state === 'clearing' ? 'Clearing the demo company…'
+    : s.state === 'cleared' ? `Cleared from ${s.projectKey} and ${s.spaceKey}.`
+    : `Stopped: ${s.error ?? 'unknown error'} (${made} so far)`;
+  const btn = (primary: boolean) => ({
+    background: primary ? token('color.background.brand.bold', '#0C66E4') : token('color.background.neutral', '#091E420F'),
+    color: primary ? token('color.text.inverse', '#FFFFFF') : token('color.text', '#172B4D'),
+    border: 'none', borderRadius: 4, padding: '8px 16px', fontWeight: 600, cursor: 'pointer',
+  });
+  const field = (label: string, help: string, value: string, set: (v: string) => void) => (
+    <label style={{ display: 'grid', gap: 4, fontSize: 12, color: token('color.text.subtle', '#44546F') }}>
+      <strong style={{ color: token('color.text', '#172B4D'), fontSize: 14 }}>{label}</strong>
+      <input type="text" value={value} onChange={(e) => set(e.target.value)} style={{ ...inputStyle, width: 200 }} />
+      {help}
+    </label>
+  );
+  return (
+    <div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24 }}>
+        {field('Empty Jira project', 'Team- or company-managed. It must have no work items yet.', project, setProject)}
+        {field('Confluence space', 'An existing space. Only the demo pages are added.', space, setSpace)}
+      </div>
+      {line ? <p role="status" style={{ color: s?.state === 'failed' ? token('color.text.danger', '#AE2E24') : undefined }}>{line}</p> : null}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>
+        <button onClick={() => send('loadDemoCompany')} disabled={sending || demoBusy(s)} style={btn(true)}>
+          {s?.state === 'failed' ? 'Finish loading' : 'Load the demo company'}
+        </button>
+        {s && s.state !== 'cleared' ? <button onClick={() => send('clearDemoCompany')} disabled={sending || demoBusy(s)} style={btn(false)}>Clear demo</button> : null}
+        {msg ? <span role="alert" style={{ color: token('color.text.danger', '#AE2E24') }}>{msg.text}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 export function App() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -420,6 +502,13 @@ export function App() {
               The Never Twice for Bitbucket app blocks pull requests that would repeat a past incident. It reads its rules from the repository, so nothing leaves Atlassian: export the active guardrails, the approvers above and these paths, then commit the file to the branch pull requests merge into.
             </p>
             <BitbucketForm />
+          </section>
+          <section style={card}>
+            <h3 style={{ marginTop: 0 }}>Load the demo company</h3>
+            <p style={{ color: token('color.text.subtle', '#44546F'), marginTop: 0 }}>
+              Kopano Pay is a fictional payments company: its postmortems, ADRs and payments work items, with the INC-12 duplicate-charge incident at the centre. Every page and work item says it is invented. Load it into an empty project to see Never Twice catch a repeat incident in minutes. Clear demo removes exactly what was added.
+            </p>
+            <DemoForm />
           </section>
           <section style={card}>
             <h3 style={{ marginTop: 0 }}>Rescan</h3>

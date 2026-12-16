@@ -75,7 +75,7 @@ describe('issue panel resolvers', () => {
 });
 
 describe('settings resolvers', () => {
-  const ADMIN_FNS = ['getSettings', 'saveSettings', 'getScope', 'saveScope', 'getApprovers', 'saveApprovers', 'searchUsers', 'getProtectedPaths', 'saveProtectedPaths', 'exportGuardrails', 'startRescan', 'getLedgerStats'];
+  const ADMIN_FNS = ['getSettings', 'saveSettings', 'getScope', 'saveScope', 'getApprovers', 'saveApprovers', 'searchUsers', 'getProtectedPaths', 'saveProtectedPaths', 'exportGuardrails', 'startRescan', 'getLedgerStats', 'getDemo', 'loadDemoCompany', 'clearDemoCompany'];
 
   it('are only callable from the settings page', async () => {
     for (const fn of ADMIN_FNS) {
