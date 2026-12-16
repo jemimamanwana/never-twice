@@ -2,6 +2,7 @@
 // incident or break a guardrail, until each such alert is acknowledged with a reason or overridden.
 // Pure decision; the Forge validator in src/index.ts gathers the inputs.
 import type { AlertState, AlertType } from '../shared/types';
+import { gateHowTo } from '../shared/copy';
 import { orList } from './policy';
 
 /** Jira status categories the gate guards: "In Progress"-like and "Done"-like statuses. */
@@ -43,7 +44,6 @@ export function gateDecision(targetCategory: string | undefined, alerts: GateAle
   return {
     result: false,
     errorMessage:
-      `Never Twice: ${shown.join(' ')}${more} ` +
-      'Open the Never Twice panel on this work item and acknowledge each alert with a reason, or override it with a new decision.',
+      `Never Twice: ${shown.join(' ')}${more} ${gateHowTo}`,
   };
 }

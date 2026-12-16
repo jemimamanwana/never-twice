@@ -1,18 +1,19 @@
 // Idempotent ledger writes. Re-ingesting a source with unchanged content writes nothing;
-// changed fragments are updated in place (same id); fragments that disappeared are removed.
+// changed fragments are updated in place (same id); fragments that disappeared are removed,
+// except incident guardrails, which are only ever retired by a newer one (see retireGuardrail).
 
 import { sha } from '../ingest/candidate';
 import { tokenize } from '../shared/text';
 import type { Candidate, Precedent } from '../shared/types';
 import type { LedgerStore } from './store';
 
-export type IngestResult = { created: number; updated: number; unchanged: number; removed: number; superseded: number; redated: number };
+export type IngestResult = { created: number; updated: number; unchanged: number; removed: number; superseded: number; redated: number; retained: number };
 
 /** Deterministic id from the fragment key, so concurrent ingests of the same source converge. */
 export const precedentId = (sourceFragmentId: string) => 'p_' + sha(sourceFragmentId, 20);
 
 export async function upsertSource(store: LedgerStore, sourceKey: string, candidates: Candidate[], now = new Date().toISOString()): Promise<IngestResult> {
-  const res: IngestResult = { created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, redated: 0 };
+  const res: IngestResult = { created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, redated: 0, retained: 0 };
   const existing = new Map((await store.listBySource(sourceKey)).map((p) => [p.source.id, p]));
   const written: Precedent[] = [];
   const keep = new Set<string>();
@@ -43,6 +44,10 @@ export async function upsertSource(store: LedgerStore, sourceKey: string, candid
 
   for (const [fragId, p] of existing) {
     if (keep.has(fragId) || p.source.type === 'manual') continue;
+    if (p.guardrail) {
+      res.retained += await retireGuardrail(store, p, written, now);
+      continue;
+    }
     await store.delete(p.id);
     res.removed++;
   }
@@ -50,6 +55,25 @@ export async function upsertSource(store: LedgerStore, sourceKey: string, candid
   res.superseded += await resolveSupersessions(store, written, now);
   res.redated += await resolveDocDates(store, written, now);
   return res;
+}
+
+/**
+ * House rule: a guardrail is retired only by a newer decision, never deleted. When an incident lesson
+ * disappears from its source (the postmortem was reworded, or the page was deleted), it stays in the
+ * ledger. If the same source now carries a lesson for the same incident, that newer lesson supersedes
+ * it; otherwise it stays active until someone records a decision that replaces it.
+ * Returns 1 when the lesson was kept (superseded or not).
+ */
+export async function retireGuardrail(store: LedgerStore, gone: Precedent, written: Precedent[], now: string): Promise<number> {
+  const newer = written.find((w) => w.guardrail?.incident === gone.guardrail!.incident && w.id !== gone.id);
+  if (newer && gone.status === 'active') {
+    await store.put({ ...gone, status: 'superseded', updatedAt: now });
+    if (!newer.supersedes) {
+      const fresh = (await store.get(newer.id)) ?? newer;
+      await store.put({ ...fresh, supersedes: gone.id, updatedAt: now });
+    }
+  }
+  return 1;
 }
 
 /**

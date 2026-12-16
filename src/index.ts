@@ -16,7 +16,7 @@ import { explainWhy, goalsFor, guardrailContext, rank } from './actions/core';
 import { alertStats, browse, facets, parseFilter, recentAlerts } from './hq/hq';
 import { KvsAlertStore } from './forge/kvsAlerts';
 import { forgeClient } from './forge/client';
-import { issueInScope, spaceInScope } from './ingest/scope';
+import { issueInScope, projectOfIssueKey, spaceInScope } from './ingest/scope';
 import { ingestConfluencePage, ingestJiraIssue, rescanAll } from './ingest/sources';
 import { sourceKeyOf } from './ledger/store';
 import { incidentTypeLabel, incidentTypesOf } from './shared/payments';
@@ -138,10 +138,28 @@ function issueKeyOf(req: Request): string {
 
 /** Writes happen as the app; this makes sure the person asking can actually see the issue. */
 async function userCanSee(issueKey: string) {
-  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary,project,components`);
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary,project,components,reporter,assignee`);
   if (!res.ok) throw new Error('You don’t have access to this issue');
   return res.json();
 }
+
+/** Acting on an alert changes what the gate lets through, so it needs Edit issues, not just Browse. */
+async function userCanEdit(issueKey: string) {
+  const issue = await userCanSee(issueKey);
+  const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?issueKey=${issueKey}&permissions=EDIT_ISSUES`, { headers: { Accept: 'application/json' } });
+  const ok = res.ok && (await res.json())?.permissions?.EDIT_ISSUES?.havePermission === true;
+  if (!ok) throw new Error('You need permission to edit this work item to act on its guardrails');
+  return issue;
+}
+
+/** The people whose work this is: they can't sign off a sev-1 guardrail on it (house rule). */
+const causedBy = (issue: any): string[] =>
+  [issue?.fields?.reporter?.accountId, issue?.fields?.assignee?.accountId].filter((x): x is string => typeof x === 'string');
+
+/** Shown instead of alerts on an issue outside the admin's scope. Nothing about the issue is read. */
+const outOfScope = (issueKey: string) => ({
+  issueKey, checkedAt: new Date().toISOString(), alerts: [], outOfScope: { project: projectOfIssueKey(issueKey) },
+});
 
 type Person = { name: string; avatarUrl?: string };
 
@@ -223,13 +241,15 @@ const resolver = new Resolver();
 
 resolver.define('getPanel', async (req) => {
   const key = issueKeyOf(req);
+  if (!issueInScope(await loadScope(), key)) return outOfScope(key);
   await userCanSee(key);
   return panelData(key, req.context);
 });
 
 resolver.define('setAlertState', async (req) => {
   const key = issueKeyOf(req);
-  await userCanSee(key);
+  if (!issueInScope(await loadScope(), key)) throw new Error('This work item is outside the projects Never Twice reads');
+  const issue = await userCanEdit(key);
   const { group, state, note } = (req.payload ?? {}) as { group?: string; state?: string; note?: string };
   if (!group || !['acknowledged', 'dismissed', 'open'].includes(state ?? '')) throw new Error('Unknown action');
   const id = alertId(key, group);
@@ -238,7 +258,7 @@ resolver.define('setAlertState', async (req) => {
   const action = state === 'acknowledged' ? 'acknowledge' : state === 'dismissed' ? 'dismiss' : 'reopen';
   const reason = typeof note === 'string' ? note.trim() : '';
   // Identity only from the invocation context; the payload says what, never who.
-  const ok = authorize(action, { actorId: req.context.accountId, approvers: await loadApprovers(), guardrail: await alertGuardrail(alert), reason });
+  const ok = authorize(action, { actorId: req.context.accountId, approvers: await loadApprovers(), guardrail: await alertGuardrail(alert), reason, causedBy: causedBy(issue) });
   if (!ok.ok) throw new Error(ok.error);
   const name = await myName();
   const saved = reason.slice(0, 500) || (action === 'dismiss' ? 'Not relevant' : '');
@@ -253,7 +273,8 @@ resolver.define('setAlertState', async (req) => {
 
 resolver.define('overrideAlert', async (req) => {
   const key = issueKeyOf(req);
-  const issue = await userCanSee(key);
+  if (!issueInScope(await loadScope(), key)) throw new Error('This work item is outside the projects Never Twice reads');
+  const issue = await userCanEdit(key);
   const { group, statement, rationale } = (req.payload ?? {}) as { group?: string; statement?: string; rationale?: string };
   if (!group || typeof statement !== 'string') throw new Error('Write the new decision first');
   const t0 = Date.now();
@@ -261,6 +282,7 @@ resolver.define('overrideAlert', async (req) => {
   if (!existing || existing.issueKey !== key) throw new Error('Alert not found on this issue');
   const ok = authorize('override', {
     actorId: req.context.accountId, approvers: await loadApprovers(), guardrail: await alertGuardrail(existing), reason: typeof rationale === 'string' ? rationale : '',
+    causedBy: causedBy(issue),
   });
   if (!ok.ok) throw new Error(ok.error);
   const displayName = await myName();
@@ -292,6 +314,7 @@ resolver.define('overrideAlert', async (req) => {
 
 resolver.define('requestSignoff', async (req) => {
   const key = issueKeyOf(req);
+  if (!issueInScope(await loadScope(), key)) throw new Error('This work item is outside the projects Never Twice reads');
   await userCanSee(key);
   const { group } = (req.payload ?? {}) as { group?: string };
   if (!group) throw new Error('Unknown alert');
@@ -314,7 +337,8 @@ resolver.define('requestSignoff', async (req) => {
   return panelData(key, req.context);
 });
 
-resolver.define('getLedgerStats', async () => {
+resolver.define('getLedgerStats', async (req) => {
+  await adminOnly(req);
   const all = await ledgerStore().listAll();
   const count = (f: (p: (typeof all)[number]) => string) =>
     all.reduce<Record<string, number>>((m, p) => ((m[f(p)] = (m[f(p)] ?? 0) + 1), m), {});
@@ -347,7 +371,7 @@ resolver.define('getHq', async () => {
     alerts: alertStats(alerts),
     recent,
     ledger: { total: all.length, byKind: count((p) => p.kind), byStatus: count((p) => p.status) },
-    facets: facets(all),
+    facets: facets(await userVisibility()(all)),
     siteUrl: await forgeClient().siteUrl(),
   };
 });
@@ -426,38 +450,44 @@ resolver.define('getTimeline', async (req) => {
   });
 });
 
-const adminOnly = (req: Request) => {
+/**
+ * Settings resolvers: called from the admin page AND by a Jira administrator. The module key alone
+ * says where the call came from, not who made it, so the caller's global permission is checked too.
+ */
+async function adminOnly(req: Request) {
   if (req.context.moduleKey !== ADMIN_MODULE) throw new Error('Only available on the Never Twice settings page');
-};
+  const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`, { headers: { Accept: 'application/json' } });
+  if (!res.ok || (await res.json())?.permissions?.ADMINISTER?.havePermission !== true) throw new Error('Only Jira administrators can change Never Twice settings');
+}
 
 resolver.define('getSettings', async (req) => {
-  adminOnly(req);
+  await adminOnly(req);
   return loadSettings();
 });
 
 resolver.define('saveSettings', async (req) => {
-  adminOnly(req);
+  await adminOnly(req);
   return saveSettings(req.payload);
 });
 
 resolver.define('getScope', async (req) => {
-  adminOnly(req);
+  await adminOnly(req);
   return loadScope();
 });
 
 resolver.define('saveScope', async (req) => {
-  adminOnly(req);
+  await adminOnly(req);
   return saveScope(req.payload);
 });
 
 resolver.define('getApprovers', async (req) => {
-  adminOnly(req);
+  await adminOnly(req);
   return loadApprovers();
 });
 
 /** User search for the approver picker, as the admin (asUser), so only people they can see come back. */
 resolver.define('searchUsers', async (req) => {
-  adminOnly(req);
+  await adminOnly(req);
   const query = String((req.payload as { query?: unknown })?.query ?? '').trim().slice(0, 100);
   if (query.length < 2) return [];
   const res = await api.asUser().requestJira(route`/rest/api/3/user/search?query=${query}&maxResults=8`, { headers: { Accept: 'application/json' } });
@@ -467,29 +497,29 @@ resolver.define('searchUsers', async (req) => {
 });
 
 resolver.define('saveApprovers', async (req) => {
-  adminOnly(req);
+  await adminOnly(req);
   return saveApprovers(req.payload);
 });
 
 resolver.define('getProtectedPaths', async (req) => {
-  adminOnly(req);
+  await adminOnly(req);
   return loadProtectedPaths();
 });
 
 resolver.define('saveProtectedPaths', async (req) => {
-  adminOnly(req);
+  await adminOnly(req);
   return saveProtectedPaths((req.payload as { globs?: unknown })?.globs);
 });
 
 /** .nevertwice/guardrails.json for the Bitbucket merge check: active guardrails the admin can open. */
 resolver.define('exportGuardrails', async (req) => {
-  adminOnly(req);
+  await adminOnly(req);
   const [all, approvers, protectedPaths, site] = await Promise.all([ledgerStore().listAll(), loadApprovers(), loadProtectedPaths(), forgeClient().siteUrl()]);
   return guardrailsFromLedger(await userVisibility()(all), { site, approvers, protectedPaths });
 });
 
 resolver.define('startRescan', async (req) => {
-  adminOnly(req);
+  await adminOnly(req);
   const current = await kvs.get<RescanStatus>(STATUS_KEY);
   // A consumer killed at its 900 s timeout never writes 'failed', so a stale run doesn't block a new one.
   const since = Date.parse(current?.startedAt ?? current?.queuedAt ?? '') || 0;

@@ -1,4 +1,5 @@
 import { invoke, router } from '@forge/bridge';
+import { panel as say } from '../../../src/shared/copy';
 import { useCallback, useEffect, useState } from 'react';
 
 type AlertType = 'conflict' | 'repeat-incident' | 'related';
@@ -32,6 +33,7 @@ type PanelAlert = {
 type PanelData = {
   issueKey: string; checkedAt: string; alerts: PanelAlert[]; adr?: { ref: string; url: string } | { error: string };
   viewer?: { approverRole?: string }; approverRoles?: string[];
+  outOfScope?: { project: string };
 };
 type Authority = { role?: string; roles: string[] };
 const MIN_REASON = 10;
@@ -292,7 +294,7 @@ export function Panel() {
     try {
       setData((await invoke<PanelData>('getPanel')) as PanelData);
     } catch {
-      setError('Couldn’t check this issue against past incidents and guardrails.');
+      setError(say.loadError);
     }
   }, []);
   useEffect(() => void load(), [load]);
@@ -304,7 +306,7 @@ export function Panel() {
       setData((await invoke<PanelData>(fn, payload)) as PanelData);
       return true;
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message.replace(/^.*Error: /, '') : 'That didn’t work. Try again.');
+      setError(e instanceof Error && e.message ? e.message.replace(/^.*Error: /, '') : say.actionError);
       return false;
     } finally {
       setBusy(null);
@@ -313,7 +315,7 @@ export function Panel() {
 
   if (!data && !error) {
     return (
-      <div className="wrap" role="status" aria-busy="true" aria-label="Checking past incidents and guardrails">
+      <div className="wrap" role="status" aria-busy="true" aria-label={say.checking}>
         <div className="skeleton short" />
         <div className="skeleton" />
       </div>
@@ -323,7 +325,18 @@ export function Panel() {
     return (
       <div className="wrap">
         <p className="error" role="alert">{error}</p>
-        <div className="actions"><button className="btn" onClick={load}>Try again</button></div>
+        <div className="actions"><button className="btn" onClick={load}>{say.retry}</button></div>
+      </div>
+    );
+  }
+  if (data.outOfScope) {
+    return (
+      <div className="wrap">
+        <div className="empty" role="status">
+          <span>
+            <strong>{say.outOfScopeTitle}</strong> {say.outOfScopeBody(data.outOfScope.project)}
+          </span>
+        </div>
       </div>
     );
   }
@@ -354,15 +367,14 @@ export function Panel() {
               <strong>{sum.head}</strong> to check: {sum.tail}.
             </>
           ) : (
-            <>All guardrails for this work item are acknowledged.</>
+            <>{say.allAcknowledged}</>
           )}
         </p>
       ) : (
         <div className="empty" role="status">
           <span className="tick" aria-hidden>✓</span>
           <span>
-            <strong>No repeat incidents or guardrail conflicts.</strong> Nothing in the ledger matches this work item. Never Twice
-            checks it again whenever it changes.
+            <strong>{say.clearTitle}</strong> {say.clearBody}
           </span>
         </div>
       )}

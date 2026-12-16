@@ -9,15 +9,17 @@ jest.mock('@forge/api', () => ({
 }));
 jest.mock('../src/forge/app', () => ({
   ledgerStore: jest.fn(), loadSettings: jest.fn(), makeEngineDeps: jest.fn(),
+  loadScope: async () => ({ spaceKeys: ['KPENG'], projectKeys: ['PAY'] }),
   withIndexing: (fn: (l: unknown) => unknown) => fn({}),
 }));
 jest.mock('../src/forge/client', () => ({ forgeClient: () => ({ siteUrl: async () => 'https://example.atlassian.net' }) }));
 jest.mock('../src/actions/core', () => ({ ...jest.requireActual('../src/actions/core'), recordDecision: jest.fn(async () => ({ recorded: true })) }));
 
 import { recordDecision } from '../src/actions/core';
-import { recordDecisionAction, searchDecisionsAction } from '../src/actions/forge';
+import { checkPrecedentAction, recordDecisionAction, searchDecisionsAction } from '../src/actions/forge';
 import { userVisibility } from '../src/forge/asUser';
 import type { Precedent } from '../src/shared/types';
+import { actions } from '../src/shared/copy';
 
 const p = (sourceKey: string) => ({ source: { id: `${sourceKey}#0` } }) as Precedent;
 const res = (ok: boolean, body: unknown = {}) => ({ ok, json: async () => body });
@@ -61,7 +63,23 @@ describe('action handlers', () => {
   it('reports unexpected failures without internals', async () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const out: any = await searchDecisionsAction({ query: 'retries' }); // makeEngineDeps mock returns undefined → crash inside
-    expect(out).toEqual({ error: 'Never Twice could not complete that just now. Try again in a moment.' });
+    expect(out).toEqual({ error: actions.failed });
     spy.mockRestore();
+  });
+
+  // House rule: out-of-scope projects are never read. The agent naming an issue doesn't change that.
+  it('refuses an out-of-scope issue before reading anything', async () => {
+    const check: any = await checkPrecedentAction({ issueKey: 'HR-7' }, { principal: { accountId: 'acc-neo' } });
+    expect(check.error).toMatch(/HR-7 is in a project Never Twice doesn’t read/);
+    const rec: any = await recordDecisionAction({ statement: 'We pay bonuses quarterly from now on.', issueKey: 'HR-7' }, { principal: { accountId: 'acc-neo' } });
+    expect(rec.error).toMatch(/HR-7/);
+    expect(requestJira).not.toHaveBeenCalled();
+    expect(recordDecision).not.toHaveBeenCalled();
+  });
+
+  it('refuses an out-of-scope issue in view, too', async () => {
+    const out: any = await checkPrecedentAction({ context: { jira: { issueKey: 'HR-7' } } }, { principal: { accountId: 'acc-neo' } });
+    expect(out.error).toMatch(/HR-7/);
+    expect(requestJira).not.toHaveBeenCalled();
   });
 });

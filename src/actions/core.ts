@@ -13,6 +13,7 @@ import { sourceKeyOf, type LedgerStore } from '../ledger/store';
 import type { AdrResult } from '../adr/publish';
 import { NO_TWG, issueAri, pageAri, type Twg, type TwgGoal, type TwgTarget } from '../twg/enrich';
 import { docRefs, shortTitle, tokenize } from '../shared/text';
+import { actions as say } from '../shared/copy';
 import type { Precedent, PrecedentStatus } from '../shared/types';
 
 export interface ActionDeps {
@@ -175,7 +176,7 @@ export async function checkPrecedent(input: { issueKey?: unknown; text?: unknown
   const visible = new Set((await deps.visible(matches.flatMap((m) => [m.precedent, ...(m.supporting ?? []).map((s) => s.precedent)]))).map((p) => p.id));
   const shown = matches.filter((m) => visible.has(m.precedent.id)).map((m) => ({ ...m, supporting: m.supporting?.filter((s) => visible.has(s.precedent.id)) }));
   const checked = key || 'the described work';
-  if (!shown.length) return { checked, alerts: 0, message: `No recorded decision or incident conflicts with ${checked}.` };
+  if (!shown.length) return { checked, alerts: 0, message: say.nothingFound(checked) };
   const goals = await goalsFor(shown.map((m) => ({ id: m.precedent.id, ps: [m.precedent, ...(m.supporting ?? []).map((x) => x.precedent)] })), deps);
   return { checked, alerts: shown.length, results: shown.map((m) => ({ ...explain(m), ...withGoals(goals, m.precedent.id) })) };
 }
@@ -198,7 +199,7 @@ async function resolveSupersedes(value: string, ledger: LedgerStore): Promise<Pr
  */
 export async function recordDecision(
   input: { title?: unknown; statement?: unknown; rationale?: unknown; issueKey?: unknown; supersedes?: unknown },
-  deps: Pick<ActionDeps, 'ledger' | 'getIssue'> & {
+  deps: Pick<ActionDeps, 'ledger' | 'getIssue'> & Partial<Pick<ActionDeps, 'visible'>> & {
     siteUrl: string;
     /** Writes the ADR page and re-points the entry at it. Optional; a failure never loses the decision. */
     publish?: (d: { decision: Precedent; superseded: Precedent[]; issue?: { key: string; url: string; summary: string }; deciderName?: string }) => Promise<AdrResult>;
@@ -220,8 +221,14 @@ export async function recordDecision(
     const f = json.fields ?? {};
     issue = { url: `${deps.siteUrl}/browse/${key}`, summary: f.summary ?? '', projectKey: f.project?.key ?? key.split('-')[0], components: (f.components ?? []).map((c: any) => String(c.name).toLowerCase()) };
   }
-  const olds = supersedesValue ? await resolveSupersedes(supersedesValue, deps.ledger) : [];
+  const found = supersedesValue ? await resolveSupersedes(supersedesValue, deps.ledger) : [];
+  // Only what the caller can open themselves can be superseded by them.
+  const olds = deps.visible ? await deps.visible(found) : found;
   if (supersedesValue && !olds.length) throw new ActionError(`Couldn't find an active decision called "${supersedesValue}" to supersede.`);
+  // House rule: the agent can't sign off. Retiring an incident guardrail is a sign-off, so it happens
+  // in the Jira panel, by an approver, with a reason; never through chat.
+  const guarded = olds.filter((o) => o.guardrail);
+  if (guarded.length) throw new ActionError(say.agentCantSignOff([...new Set(guarded.map((o) => o.guardrail!.incident))].join(', ')));
 
   const sourceKey = `manual:${key || 'chat'}`;
   const c = buildCandidate({

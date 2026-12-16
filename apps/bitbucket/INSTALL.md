@@ -36,6 +36,10 @@ forge install -p Bitbucket -s <workspace-slug> -e development
 2. **Repository settings → Merge checks** (or the same page at project or workspace level) →
    **Add check** → **Never Twice** → pick the target branch (e.g. `main`) → set it to **Required**
    so a failed check blocks the merge → **Save**.
+3. **Repository settings → Branch restrictions** (or *Merge strategies*, depending on the plan) →
+   for the target branch, turn on **Reset approvals when the source branch is modified**.
+   Bitbucket approvals belong to the pull request, not a commit. Without this setting, an approver's
+   sign-off on a fixed change would still count after someone pushes a new retry on top of it.
 
 ## 5. What people see
 
