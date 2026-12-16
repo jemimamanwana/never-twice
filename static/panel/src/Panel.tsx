@@ -190,7 +190,7 @@ function AlertCard({ a, busy, act, auth }: { a: PanelAlert; busy: Busy; act: Act
               {g.url ? <button className="link" onClick={() => void router.open(g.url!)}>{g.name} ↗</button> : g.name}
             </span>
           ))}
-          <span className="hint"> · Teamwork Graph</span>
+          <span className="hint"> · via Teamwork Graph</span>
         </p>
       ) : null}
 

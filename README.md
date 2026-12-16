@@ -19,14 +19,14 @@ Built on Forge for Codegeist 2026, category **Apps for Specialized Industries** 
 
 | Criterion | What to look at | Where |
 |---|---|---|
-| **Technical implementation** | Ingestion of Confluence decision macros, ADRs, postmortems and Jira threads; BM25 + signals engine; rule-based conflict classifier; idempotent ledger on custom entities; five actions shared by the agent and MCP | `src/ingest/`, `src/engine/`, `src/ledger/`, `src/actions/core.ts`; [Claims → code → test](#claims--code--test) |
+| **Technical implementation** | Ingestion of Confluence decision macros, ADRs, postmortems and Jira threads; BM25 + signals engine; rule-based conflict classifier; idempotent ledger on custom entities; seven actions shared by the agent and MCP | `src/ingest/`, `src/engine/`, `src/ledger/`, `src/actions/core.ts`; [Claims → code → test](#claims--code--test) |
 | | Numbers, not adjectives: seed eval, held-out eval, coverage, real timings from the dev site | [Eval](#eval), [Held-out eval](#held-out-eval), [Run live](#run-live), CI summary |
 | **Design** | One card per past decision: a plain-English verdict first, evidence under "Why this matched", the rationale behind "Show more", Override as the primary action; loading, empty and error states; light/dark through `@atlaskit/tokens`; axe-checked | Jira issue → **Never Twice** panel; `static/panel/src/Panel.tsx`; [Accessibility](#accessibility) |
 | **Impact** | The demo catches a repeat of a duplicate-charge incident while the ticket is being written, not after the release | Demo issue "Add automatic retry for failed card payments on timeout" (`npm run seed`) |
-| **Innovation** | Decision *governance*: conflict classification against what a decision rules out, supersession chains, one-click override that records the new decision; the same memory in the IDE through MCP | `src/engine/classify.ts`, `src/alerts/service.ts`, [docs/mcp.md](docs/mcp.md) |
+| **Innovation** | Decision *governance*: conflict classification against what a decision rules out, supersession chains, one-click override that records the new decision; the same memory in the IDE through MCP | `src/engine/classify.ts`, `src/alerts/service.ts`, [docs/MCP.md](docs/MCP.md) |
 | **Presentation** | Script and video (in progress) | §8 of `CLAUDE.md` |
-| Bonus: **Best Agents** | `rovo:agent` "Never Twice" + 5 reusable `action` modules with typed inputs | `manifest.yml`, `resources/agent/prompt.txt`, `src/actions/` |
-| Bonus: **Best app with Atlassian MCP** | `rovo:mcp` exposing the same 5 actions | `manifest.yml` (`precedent-mcp`), [docs/mcp.md](docs/mcp.md) |
+| Bonus: **Best Agents** | `rovo:agent` "Never Twice" + 7 reusable `action` modules with typed inputs | `manifest.yml`, `resources/agent/prompt.txt`, `src/actions/` |
+| Bonus: **Best app with Atlassian MCP** | `rovo:mcp` exposing the same 7 actions | `manifest.yml` (`precedent-mcp`), [docs/MCP.md](docs/MCP.md) |
 | Bonus: **Teamwork Graph** | Enrichment layer for who-knows and goals; the ledger answers without it | Tier 3, in progress |
 | Bonus: **Marketplace** | Listing and review ticket | in progress |
 
@@ -86,7 +86,7 @@ Five actions, shared by the **Never Twice** Rovo agent and the `rovo:mcp` server
 
 Results only include sources the person asking can open: the ledger is built as the app, so every page and issue behind an answer is checked as the user (the issue panel does the same). When nothing matches, the action says so, and the agent answers "no recorded decision" instead of guessing.
 
-**From the IDE:** connect Claude Code, Cursor or VS Code to `https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a` once a site admin has turned the tools on. Step-by-step: [docs/mcp.md](docs/mcp.md).
+**From the IDE:** connect Claude Code, Cursor or VS Code to `https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a` once a site admin has turned the tools on. Step-by-step: [docs/MCP.md](docs/MCP.md).
 
 ## Eval
 

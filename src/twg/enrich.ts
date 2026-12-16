@@ -5,14 +5,17 @@
 export type TwgTarget = { ari: string; label: string };
 export type TwgPerson = { accountId: string; name: string; via: string };
 export type TwgGoal = { id: string; name: string; url?: string };
+export type TwgWorkItem = { key: string; summary?: string; url?: string; via: string };
 
 /** What the graph can tell us. Implementations must never throw (see safeTwg). */
 export interface Twg {
   peopleFor(targets: TwgTarget[]): Promise<TwgPerson[]>;
   goalsFor(issueAris: string[]): Promise<Map<string, TwgGoal[]>>;
+  /** Work items linked to these issues or pages. Optional: older doubles and NO_TWG simply have none. */
+  relatedWorkFor?(targets: TwgTarget[]): Promise<TwgWorkItem[]>;
 }
 
-export const NO_TWG: Twg = { peopleFor: async () => [], goalsFor: async () => new Map() };
+export const NO_TWG: Twg = { peopleFor: async () => [], goalsFor: async () => new Map(), relatedWorkFor: async () => [] };
 
 export const issueAri = (cloudId: string, issueId: string) => `ari:cloud:jira:${cloudId}:issue/${issueId}`;
 export const pageAri = (cloudId: string, pageId: string) => `ari:cloud:confluence:${cloudId}:page/${pageId}`;
@@ -37,6 +40,7 @@ export function safeTwg(twg: Twg, ms = 3000): Twg {
   return {
     peopleFor: (t) => (t.length ? within(Promise.resolve().then(() => twg.peopleFor(t)), ms, []) : Promise.resolve([])),
     goalsFor: (a) => (a.length ? within(Promise.resolve().then(() => twg.goalsFor(a)), ms, new Map()) : Promise.resolve(new Map())),
+    relatedWorkFor: (t) => (t.length && twg.relatedWorkFor ? within(Promise.resolve().then(() => twg.relatedWorkFor!(t)), ms, []) : Promise.resolve([])),
   };
 }
 
@@ -63,6 +67,13 @@ export function peopleIn(data: any): { accountId: string; name: string }[] {
     .map((d) => ({ accountId: String(d.accountId), name: String(d.name) }));
 }
 
+export function workItemsIn(data: any): Omit<TwgWorkItem, 'via'>[] {
+  return nodesOf(data)
+    .map((n) => n.data)
+    .filter((d) => d?.__typename === 'JiraWorkItem' && d.key)
+    .map((d) => ({ key: String(d.key), ...(d.summary ? { summary: String(d.summary) } : {}), ...(d.webUrl ? { url: String(d.webUrl) } : {}) }));
+}
+
 export function goalsIn(data: any): TwgGoal[] {
   return nodesOf(data)
     .map((n) => n.data)
@@ -77,10 +88,12 @@ export const CUSTOM_QUERY = `query precedent_customQuery($queryKey: String!, $qu
       __typename
       ... on CypherQueryResultNode { id data { __typename
         ... on AtlassianUser { accountId name }
-        ... on AtlassianGoal { id name url archived } } }
+        ... on AtlassianGoal { id name url archived }
+        ... on JiraWorkItem { key summary webUrl } } }
       ... on CypherQueryResultListNode { nodes { id data { __typename
         ... on AtlassianUser { accountId name }
-        ... on AtlassianGoal { id name url archived } } } }
+        ... on AtlassianGoal { id name url archived }
+        ... on JiraWorkItem { key summary webUrl } } } }
     } } } }
   }
 }`;
@@ -91,7 +104,7 @@ export type RunQuery = (queryKey: string, params: Record<string, string>) => Pro
  * A Twg over persisted queries. `run` returns the GraphQL `data` (or throws); missing keys mean
  * the queries haven't been registered yet, which is simply no enrichment.
  */
-export function graphTwg(run: RunQuery, keys: { issuePeople?: string; pagePeople?: string; issueGoals?: string }): Twg {
+export function graphTwg(run: RunQuery, keys: { issuePeople?: string; pagePeople?: string; issueGoals?: string; issueRelated?: string; pageRelated?: string }): Twg {
   const one = async <T>(key: string | undefined, id: string, pick: (d: any) => T[]): Promise<T[]> => {
     if (!key) return [];
     try { return pick(await run(key, { id })); } catch { return []; }
@@ -103,6 +116,16 @@ export function graphTwg(run: RunQuery, keys: { issuePeople?: string; pagePeople
         return (await one(key, t.ari, peopleIn)).map((p) => ({ ...p, via: t.label }));
       }));
       return per.flat();
+    },
+    async relatedWorkFor(targets) {
+      const per = await Promise.all(targets.map(async (t) => {
+        const key = t.ari.includes(':confluence:') ? keys.pageRelated : keys.issueRelated;
+        return (await one(key, t.ari, workItemsIn)).map((w) => ({ ...w, via: t.label }));
+      }));
+      // One row per work item; the first source that led to it is enough to explain it.
+      const first = new Map<string, TwgWorkItem>();
+      for (const w of per.flat()) if (!first.has(w.key)) first.set(w.key, w);
+      return [...first.values()];
     },
     async goalsFor(aris) {
       const out = new Map<string, TwgGoal[]>();

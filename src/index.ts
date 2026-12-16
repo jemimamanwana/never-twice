@@ -6,12 +6,13 @@ import Resolver, { type Request } from '@forge/resolver';
 import { alertId, overrideAlert, panelOrder, recordSignoffRequest, setState, type StoredAlert } from './alerts/service';
 import { refOf, sourceLabel } from './engine/engine';
 import { alertGuardrail, alertStore, checkIssue, ledgerStore, loadApprovers, loadProtectedPaths, loadScope, loadSettings, makeEngineDeps, rebuildIndex, saveApprovers, saveProtectedPaths, saveScope, saveSettings, withIndexing } from './forge/app';
-import { guardrailsFromLedger } from './code/export';
+import { docOf, guardrailsFromLedger } from './code/export';
 import { issueAsUser, userVisibility } from './forge/asUser';
 import { twgFor } from './forge/twg';
+import { issueVisibility, myName, visibleHistory } from './forge/history';
 import { adrWriterAsUser } from './forge/adr';
 import { publishAdr } from './adr/publish';
-import { explainWhy, goalsFor, rank } from './actions/core';
+import { explainWhy, goalsFor, guardrailContext, rank } from './actions/core';
 import { alertStats, browse, facets, parseFilter, recentAlerts } from './hq/hq';
 import { KvsAlertStore } from './forge/kvsAlerts';
 import { forgeClient } from './forge/client';
@@ -330,17 +331,6 @@ resolver.define('getLedgerStats', async () => {
 
 // ---------- Never Twice HQ (global page) ----------
 
-/** Can the viewer open this issue? Cached per call; fails closed. */
-function issueVisibility() {
-  const cache = new Map<string, Promise<boolean>>();
-  return (key: string) => {
-    if (!cache.has(key)) {
-      cache.set(key, api.asUser().requestJira(route`/rest/api/3/issue/${key}?fields=summary`).then((r) => r.ok, () => false));
-    }
-    return cache.get(key)!;
-  };
-}
-
 resolver.define('getHq', async () => {
   const [alerts, all] = await Promise.all([new KvsAlertStore().listAll(), ledgerStore().listAll()]);
   // Counts are aggregate; the recent list names issues and decisions, so it shows only what the viewer can open.
@@ -362,21 +352,6 @@ resolver.define('getHq', async () => {
   };
 });
 
-/** What HQ's Guardrails, Activity and Evidence tabs may show: precedents, alerts and events the viewer can open. */
-async function visibleHistory() {
-  const [alerts, all, logged] = await Promise.all([new KvsAlertStore().listAll(), ledgerStore().listAll(), activityStore().list()]);
-  const canSee = issueVisibility();
-  const keys = [...new Set([...alerts.map((a) => a.issueKey), ...logged.map((e) => e.issueKey)])];
-  const ok = new Set((await Promise.all(keys.map(async (k) => ((await canSee(k)) ? k : null)))).filter((k): k is string => !!k));
-  const precedents = await userVisibility()(all);
-  const seen = new Set(precedents.map((p) => p.id));
-  const shownAlerts = alerts.filter((a) => ok.has(a.issueKey));
-  const events = withHistory(logged.filter((e) => ok.has(e.issueKey)), shownAlerts)
-    .map((e): ActivityEvent => ({ ...e, precedentIds: e.precedentIds.filter((id) => seen.has(id)) }))
-    .filter((e) => e.precedentIds.length);
-  return { precedents, alerts: shownAlerts, events };
-}
-
 resolver.define('getGuardrails', async () => {
   const h = await visibleHistory();
   return { rows: guardrailRows(h.precedents, h.alerts, h.events), siteUrl: await forgeClient().siteUrl() };
@@ -385,6 +360,15 @@ resolver.define('getGuardrails', async () => {
 resolver.define('getActivity', async () => {
   const h = await visibleHistory();
   return { rows: activityRows(h.events, h.precedents), siteUrl: await forgeClient().siteUrl() };
+});
+
+/** Related work and people for one guardrail: ledger first, Teamwork Graph added and labelled. Loaded when a row is opened. */
+resolver.define('getGuardrailContext', async (req) => {
+  const ref = typeof (req.payload as any)?.ref === 'string' ? (req.payload as any).ref.trim().slice(0, 120) : '';
+  if (!ref) throw new Error('Pick a guardrail');
+  const ps = (await userVisibility()(await ledgerStore().listAll())).filter((p) => docOf(p) === ref);
+  if (!ps.length) return { ref, relatedWork: [], people: [], teamworkGraph: 'off' };
+  return { ref, ...(await guardrailContext(ps, { ...twgFor(req.context), getIssue: issueAsUser, siteUrl: await forgeClient().siteUrl() })) };
 });
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -520,11 +504,6 @@ resolver.define('startRescan', async (req) => {
 export const handler = resolver.getDefinitions();
 
 /** Display name of the caller, for the record. Identity itself is always context.accountId. */
-async function myName(): Promise<string | undefined> {
-  const me = await api.asUser().requestJira(route`/rest/api/3/myself`);
-  return me.ok ? (await me.json()).displayName : undefined;
-}
-
 // ---------- Jira workflow gate (jira:workflowValidator) ----------
 
 async function statusCategory(statusId: string): Promise<string | undefined> {
@@ -568,4 +547,4 @@ export async function validateTransition(args: any) {
 
 // ---------- Rovo actions (also the MCP tools) ----------
 
-export { checkDiffAction, checkPrecedentAction, explainWhyAction, recordDecisionAction, searchDecisionsAction, whoKnowsAction } from './actions/forge';
+export { checkDiffAction, checkPrecedentAction, explainWhyAction, prepareEvidenceAction, recordDecisionAction, searchDecisionsAction, whoKnowsAction } from './actions/forge';

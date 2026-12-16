@@ -4,6 +4,7 @@
 // New keys take about a minute to propagate (QUERY_NOT_FOUND until then).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { QUERIES, type QueryName } from '../src/twg/queries';
+import { QUERY_KEYS } from '../src/twg/queryKeys';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 const env = (k: string) => {
@@ -20,7 +21,31 @@ const auth = 'Basic ' + Buffer.from(`${env('ATLASSIAN_EMAIL')}:${env('ATLASSIAN_
 const keysFile = (keys: Partial<Record<QueryName, string>>) =>
   readFileSync('src/twg/queryKeys.ts', 'utf8').replace(/export const QUERY_KEYS[\s\S]*$/, `export const QUERY_KEYS: Partial<Record<QueryName, string>> = ${JSON.stringify(keys, null, 2)};\n`);
 
+/**
+ * Keys registered by hand in TWG Labs (the endpoint refuses API tokens): `--set name=key ...` writes
+ * them without calling anything. `--print` lists the Cypher and parameters to paste into TWG Labs.
+ */
+function manual(): boolean {
+  const args = process.argv.slice(2);
+  if (args[0] === '--print') {
+    for (const [name, q] of Object.entries(QUERIES)) console.log(`\n## ${name}  (parameter: id, type ARI, required)\n${q.cypher}`);
+    return true;
+  }
+  if (args[0] !== '--set') return false;
+  const current = { ...QUERY_KEYS };
+  for (const pair of args.slice(1)) {
+    const [name, key] = pair.split('=');
+    if (!name || !(name in QUERIES)) throw new Error(`Unknown query "${name}". Known: ${Object.keys(QUERIES).join(', ')}`);
+    if (!/^[0-9a-f-]{36}$/i.test(key ?? '')) throw new Error(`${name}: "${key}" isn't a queryKey (a UUID)`);
+    current[name as QueryName] = key;
+  }
+  writeFileSync('src/twg/queryKeys.ts', keysFile(current));
+  console.log(`Wrote src/twg/queryKeys.ts: ${Object.keys(current).join(', ')}`);
+  return true;
+}
+
 async function main() {
+  if (manual()) return;
   const keys: Partial<Record<QueryName, string>> = {};
   let failed = false;
   for (const [name, q] of Object.entries(QUERIES) as [QueryName, (typeof QUERIES)[QueryName]][]) {
