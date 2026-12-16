@@ -37,7 +37,7 @@ jobs:
           npm --prefix static/hq run type-check
           npm --prefix static/timeline run type-check
 
-      - name: Unit tests with coverage (engine, ingestion, ledger, alerts, actions)
+      - name: Unit tests with coverage (engine, ingestion, ledger, alerts, actions, frozen Jira backtest)
         run: npm run test:coverage
 
       - name: Eval (seed set)
@@ -45,6 +45,9 @@ jobs:
 
       - name: Held-out eval
         run: npm run eval:heldout
+
+      - name: README evidence numbers come from docs/evidence.json
+        run: npm run check:readme
 
       - name: Panel accessibility (axe)
         run: npm run test:ui
