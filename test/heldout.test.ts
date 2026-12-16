@@ -24,4 +24,8 @@ describe('held-out eval runner', () => {
   it('rejects a case that cannot be scored', () => {
     expect(() => loadCases(dir({ id: 'x', summary: 's', component: 'ledger', shouldAlert: true }))).toThrow(/expect/);
   });
+
+  it('refuses template placeholders, so an unfilled copy never counts', () => {
+    expect(() => loadCases(dir([{ id: 'h01', summary: 'WRITE: the work item title', component: 'ledger', shouldAlert: false }]))).toThrow(/template text/);
+  });
 });

@@ -1,0 +1,120 @@
+[
+  {
+    "id": "h01",
+    "summary": "WRITE: the work item title, as an engineer would type it",
+    "description": "WRITE: one or two sentences of detail (optional, delete the line if none)",
+    "component": "WRITE: payments-gateway | ledger | notifications | mobile-app",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "WRITE: ADR-007 | INC-12 | PAY-7 | ... (see eval/heldout/README.md)",
+      "types": [
+        "repeat-incident",
+        "conflict",
+        "related"
+      ]
+    }
+  },
+  {
+    "id": "h02",
+    "summary": "WRITE: the work item title, as an engineer would type it",
+    "description": "WRITE: one or two sentences of detail (optional, delete the line if none)",
+    "component": "WRITE: payments-gateway | ledger | notifications | mobile-app",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "WRITE: ADR-007 | INC-12 | PAY-7 | ... (see eval/heldout/README.md)",
+      "types": [
+        "repeat-incident",
+        "conflict",
+        "related"
+      ]
+    }
+  },
+  {
+    "id": "h03",
+    "summary": "WRITE: the work item title, as an engineer would type it",
+    "description": "WRITE: one or two sentences of detail (optional, delete the line if none)",
+    "component": "WRITE: payments-gateway | ledger | notifications | mobile-app",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "WRITE: ADR-007 | INC-12 | PAY-7 | ... (see eval/heldout/README.md)",
+      "types": [
+        "repeat-incident",
+        "conflict",
+        "related"
+      ]
+    }
+  },
+  {
+    "id": "h04",
+    "summary": "WRITE: the work item title, as an engineer would type it",
+    "description": "WRITE: one or two sentences of detail (optional, delete the line if none)",
+    "component": "WRITE: payments-gateway | ledger | notifications | mobile-app",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "WRITE: ADR-007 | INC-12 | PAY-7 | ... (see eval/heldout/README.md)",
+      "types": [
+        "repeat-incident",
+        "conflict",
+        "related"
+      ]
+    }
+  },
+  {
+    "id": "h05",
+    "summary": "WRITE: the work item title, as an engineer would type it",
+    "description": "WRITE: one or two sentences of detail (optional, delete the line if none)",
+    "component": "WRITE: payments-gateway | ledger | notifications | mobile-app",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "WRITE: ADR-007 | INC-12 | PAY-7 | ... (see eval/heldout/README.md)",
+      "types": [
+        "repeat-incident",
+        "conflict",
+        "related"
+      ]
+    }
+  },
+  {
+    "id": "h06",
+    "summary": "WRITE: the work item title, as an engineer would type it",
+    "description": "WRITE: one or two sentences of detail (optional, delete the line if none)",
+    "component": "WRITE: payments-gateway | ledger | notifications | mobile-app",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "WRITE: ADR-007 | INC-12 | PAY-7 | ... (see eval/heldout/README.md)",
+      "types": [
+        "repeat-incident",
+        "conflict",
+        "related"
+      ]
+    }
+  },
+  {
+    "id": "h07",
+    "summary": "WRITE: the work item title, as an engineer would type it",
+    "description": "WRITE: one or two sentences of detail (optional, delete the line if none)",
+    "component": "WRITE: payments-gateway | ledger | notifications | mobile-app",
+    "shouldAlert": false
+  },
+  {
+    "id": "h08",
+    "summary": "WRITE: the work item title, as an engineer would type it",
+    "description": "WRITE: one or two sentences of detail (optional, delete the line if none)",
+    "component": "WRITE: payments-gateway | ledger | notifications | mobile-app",
+    "shouldAlert": false
+  },
+  {
+    "id": "h09",
+    "summary": "WRITE: the work item title, as an engineer would type it",
+    "description": "WRITE: one or two sentences of detail (optional, delete the line if none)",
+    "component": "WRITE: payments-gateway | ledger | notifications | mobile-app",
+    "shouldAlert": false
+  },
+  {
+    "id": "h10",
+    "summary": "WRITE: the work item title, as an engineer would type it",
+    "description": "WRITE: one or two sentences of detail (optional, delete the line if none)",
+    "component": "WRITE: payments-gateway | ledger | notifications | mobile-app",
+    "shouldAlert": false
+  }
+]

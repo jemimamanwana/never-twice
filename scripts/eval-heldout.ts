@@ -1,6 +1,6 @@
 // npm run eval:heldout — the engine against eval/heldout/*.json, cases the engine wasn't tuned on.
 // Prints totals only unless --verbose, so running it doesn't expose the cases to whoever tunes the engine.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkWorkItem, refOf, type Match } from '../src/engine/engine';
 import { DEFAULT_SETTINGS } from '../src/engine/settings';
@@ -13,14 +13,17 @@ export type HeldOutCase = {
 };
 
 const DIR = join(__dirname, '..', 'eval', 'heldout');
+/** The single-file form, eval/heldout.json, read as well as the folder (copy eval/heldout.template.json). */
+const FILE = join(__dirname, '..', 'eval', 'heldout.json');
 
-export function loadCases(dir = DIR): HeldOutCase[] {
-  const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
-  const cases = files.flatMap((f) => {
-    const v = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+export function loadCases(dir = DIR, file: string | null = dir === DIR ? FILE : null): HeldOutCase[] {
+  const paths = [...readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => join(dir, f)), ...(file && existsSync(file) ? [file] : [])];
+  const cases = paths.flatMap((f) => {
+    const v = JSON.parse(readFileSync(f, 'utf8'));
     return (Array.isArray(v) ? v : [v]) as HeldOutCase[];
   });
   for (const c of cases) {
+    if (JSON.stringify(c).includes('WRITE:')) throw new Error(`Case ${c.id ?? '?'}: still has template text ("WRITE: ..."). Fill it in or delete it.`);
     if (!c.id || !c.summary || !c.component || typeof c.shouldAlert !== 'boolean') throw new Error(`Case ${c.id ?? '?'}: needs id, summary, component, shouldAlert`);
     if (c.shouldAlert && !(c.expect?.types?.length && (c.expect.ref || c.expect.statement))) throw new Error(`Case ${c.id}: shouldAlert needs expect.ref or expect.statement, and expect.types`);
   }
@@ -53,7 +56,7 @@ export async function runHeldOut(cases = loadCases()) {
 if (require.main === module) {
   const cases = loadCases();
   if (!cases.length) {
-    console.log('No held-out cases yet. Add JSON files to eval/heldout/ (see its README).');
+    console.log('No held-out cases yet. Copy eval/heldout.template.json to eval/heldout.json and fill it in (see eval/heldout/README.md).');
     process.exit(0);
   }
   runHeldOut(cases).then((r) => {

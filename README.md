@@ -1,6 +1,9 @@
 # Never Twice
 
 [![CI](https://github.com/jemimamanwana/precedent/actions/workflows/ci.yml/badge.svg)](https://github.com/jemimamanwana/precedent/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/jemimamanwana/precedent/actions/workflows/codeql.yml/badge.svg)](https://github.com/jemimamanwana/precedent/actions/workflows/codeql.yml)
+[![axe: 0 violations, enforced in CI](https://img.shields.io/badge/axe-0%20violations%20(CI)-brightgreen)](#accessibility)
+[![Replay](https://img.shields.io/badge/try%20it-browser%20replay-6E5DC6)](#try-it-with-nothing-to-install)
 ![Core coverage](https://img.shields.io/badge/core%20coverage-98.8%25%20lines-brightgreen)
 ![Runs on Atlassian](https://img.shields.io/badge/Runs%20on%20Atlassian-eligible-0052CC)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -8,6 +11,8 @@
 **In payments, every incident should only happen once.** Never Twice turns postmortems and decisions into live guardrails for payments teams. It reads the incident lessons and decisions already written in Confluence and Jira, keeps them in a ledger, and warns on a Jira work item when the work would repeat a past incident or break a guardrail: with the evidence, who decided, and when.
 
 It speaks payments: duplicate charges, chargeback spikes, reconciliation breaks, retries without an idempotency key, webhook signature failures, settlement delays and PCI scope changes.
+
+Why payments: a retry without an idempotency key is the textbook way to charge a customer twice, which is why payment providers build idempotency keys into their APIs[^stripe-blog][^adyen] and why large platforms treat idempotent retries as an engineering rule[^aws]. Regulators now expect financial firms to learn from ICT incidents and keep their services running[^dora]; when they don't, the bill is public: the UK regulators fined TSB £48.65m for operational resilience failings in 2022[^tsb]. The lesson usually exists already, in a postmortem. Never Twice makes sure the next piece of work hears it.
 
 Built on Forge for Codegeist 2026, category **Apps for Specialized Industries** (payments). Runs on Atlassian: no external egress.
 
@@ -29,6 +34,14 @@ Built on Forge for Codegeist 2026, category **Apps for Specialized Industries** 
 | Bonus: **Best app with Atlassian MCP** | `rovo:mcp` exposing the same 7 actions | `manifest.yml` (`precedent-mcp`), [docs/MCP.md](docs/MCP.md) |
 | Bonus: **Teamwork Graph** | Enrichment layer for who-knows and goals; the ledger answers without it | Tier 3, in progress |
 | Bonus: **Marketplace** | Listing and review ticket | in progress |
+
+### Try it with nothing to install
+
+The **public replay** runs the real engine and the real panel and HQ screens in your browser, on the fictional demo company: pick the retry ticket and watch it repeat INC-12, write your own ticket, browse HQ, export an evidence pack, or paste a diff into *Try a diff*. Build it with `npm --prefix static/hq run build:replay` (CI publishes it to GitHub Pages from `.github/workflows/replay-pages.yml`). Every screen is checked by axe in Chromium on every push.
+
+### Load the demo company
+
+On any site: **Jira settings → Apps → Never Twice settings → Load the demo company**. Give it an empty Jira project (team- or company-managed) and a Confluence space. It writes the fictional Kopano Pay postmortems, ADRs, work items and comments, adds them to the scope and reads them in. Re-running finishes an interrupted load without duplicates; **Clear demo** removes exactly what it added. The settings page shows how long each load took.
 
 **Try it in 3 minutes:** install from the share link, run `npm run seed` against the test site, click **Rescan** in Jira settings → Apps → Never Twice settings (it reads only the spaces and projects under *What Never Twice reads*: KPENG and PAY by default), then create an issue titled *Add automatic retry for failed card payments on timeout* in project PAY and open the Never Twice panel.
 
@@ -162,10 +175,30 @@ Measured on the dev site from the app's own logs (`npm run timings`): every hand
 | The Bitbucket merge check reads rules from the target branch, blocks with the incident cited, comments once per commit, and passes on a listed approver's approval | `apps/bitbucket/src/check.ts` | `test/bitbucket.test.ts` |
 | The panel has no axe violations in any state | `static/panel/src/Panel.tsx` | `static/panel/test/panel.a11y.test.tsx` |
 
+## House rules
+
+Short, firm product principles. Each one is enforced in code and tested in `test/house-rules.test.ts`; the wording lives in `src/shared/copy.ts`.
+
+<!-- house-rules:start -->
+1. Nobody can override a sev-1 guardrail they caused or own.
+2. The agent can’t sign off. It can only ask someone who can.
+3. Every override needs a reason, and it stays in the evidence trail for good.
+4. A guardrail is retired only by a newer decision. It is never deleted.
+5. Out-of-scope projects are never read.
+6. Never Twice never blocks work because of its own failure.
+<!-- house-rules:end -->
+
+## Voice
+
+Every word the product says comes from `src/shared/copy.ts`: the panel, the Jira gate, sign-off comments, the merge check, the agent's tools and the agent prompt. <!-- voice:start -->Calm, dry, specific. A payments risk officer who has read the postmortem: names the incident id and the money, says what to do next, never scolds and never guesses.<!-- voice:end -->
+
 ## Security
 
+The full review, with every rule mapped to its code and test, is in [docs/SECURITY.md](docs/SECURITY.md).
+
+
 - **Runs on Atlassian.** No `external` egress in the manifest, no remote back end; `forge eligibility` reports the app eligible. Product calls go through `requestJira` / `requestConfluence`.
-- **The caller comes from the Forge context.** The panel takes the issue from the module context (`context.extension.issue`), never from the request payload, so a page can't act on another issue. Actions take the user's accountId from the invocation context; an `accountId` in the inputs, which the model fills in, is ignored. Admin-only resolvers check the calling module.
+- **The caller comes from the Forge context.** The panel takes the issue from the module context (`context.extension.issue`), never from the request payload, so a page can't act on another issue. Actions take the user's accountId from the invocation context; an `accountId` in the inputs, which the model fills in, is ignored. Settings resolvers check the calling module and that the caller is a Jira administrator; acting on an alert needs Edit issues on it.
 - **Answers are filtered as the person asking.** The ledger is built as the app, so before anything is shown, in the panel, the agent or MCP, each source page or issue is fetched *as the user* (`api.asUser()`), once per source per call. An error hides the precedent (fail closed).
 - **Writes are explicit.** `record-decision` is the only action that writes, and it's declared with `actionVerb: CREATE`. Per the Forge docs, agents run by Jira Automation don't invoke CREATE, UPDATE, DELETE or TRIGGER actions, so an automation can't record decisions on someone's behalf. The agent prompt also makes the agent restate the decision and confirm with the person before calling it. For the IDE, a site admin can leave `record-decision` switched off in Connected apps and expose only the read tools.
 - **Inputs are untrusted.** Every action validates its inputs (issue-key format, minimum statement length, known documents for `supersedes`) and returns a plain sentence on bad input. Unexpected errors are logged and reported without internals. Logs carry durations and issue keys, never what someone typed.
@@ -173,19 +206,23 @@ Measured on the dev site from the app's own logs (`npm run timings`): every hand
 
 ## Accessibility
 
+The public replay is checked in a real browser too: `npm --prefix static/hq run test:replay` runs Playwright and `@axe-core/playwright` (WCAG 2.1 A and AA plus best practices, colour contrast included) on every replay screen and state, and CI fails on any violation.
+
 `npm run test:ui` runs axe-core against the issue panel in every state a person can reach: loading, empty, error, alerts, everything expanded, and the override form. There are 0 violations. The first run caught a real bug (an `aria-label` on a plain `div` in the loading state) that is now fixed. jsdom has no layout, so colour contrast isn't checked here; colours come from `@atlaskit/tokens`, in light and dark. Cards are `article`s labelled with type and title, the summary is a live `status` region, errors use `role="alert"`, and expandable parts are real buttons with `aria-expanded` or native `<details>`.
 
 ## Development
 
 ```sh
 npm install
-npm test             # 138 tests: extractors, ledger, engine, alerts, actions, Forge adapters, eval
+npm test             # unit tests: extractors, ledger, engine, alerts, actions, house rules, security, eval
 npm run test:coverage  # + coverage; CI fails below 95% lines on the core
 npm run test:ui      # axe accessibility checks on the panel
 npm run eval         # per-item eval table
 npm run eval:heldout # held-out set (totals only; --verbose for the table)
 npm run timings      # real timings from the dev site's logs (read-only; --create files a demo issue)
 npm run build:ui     # Custom UI bundles (static/panel, static/hq)
+npm --prefix static/hq run build:replay   # the public replay, into static/hq/replay-dist
+npm --prefix static/hq run test:replay    # Playwright + axe on every replay screen
 bash scripts/dev/forge-env.sh deploy -e development   # Forge CLI with credentials from .env
 npm run seed         # Kopano Pay demo data on your dev site (idempotent; see .env.example)
 ```
@@ -195,3 +232,9 @@ Coverage: 98.8% of lines in the platform-free core (`src/engine`, `src/ingest`, 
 ## License
 
 [MIT](LICENSE)
+
+[^stripe-blog]: Brandur Leach, *Designing robust and predictable APIs with idempotency*, Stripe blog. The example is a charge endpoint, where a repeated call could charge a customer twice. https://stripe.com/blog/idempotency (see also Stripe's API reference, *Idempotent requests*: https://docs.stripe.com/api/idempotent_requests)
+[^adyen]: Adyen documentation, *API idempotency*: retry a request many times while the action happens once. https://docs.adyen.com/development-resources/api-idempotency
+[^aws]: Malcolm Featonby, *Making retries safe with idempotent APIs*, Amazon Builders' Library. https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/
+[^dora]: Regulation (EU) 2022/2554 on digital operational resilience for the financial sector (DORA), applying from 17 January 2025. https://eur-lex.europa.eu/eli/reg/2022/2554/oj/eng
+[^tsb]: Financial Conduct Authority, *TSB fined £48.65m for operational resilience failings*, 20 December 2022 (with the Prudential Regulation Authority). https://www.fca.org.uk/news/press-releases/tsb-fined-48m-operational-resilience-failings
