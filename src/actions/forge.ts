@@ -1,15 +1,18 @@
 // Rovo action handlers (manifest `action` modules). Each receives (payload, context): the payload
 // holds the inputs the agent extracted (untrusted: LLM-filled) plus the product context; the user's
 // accountId comes from the invocation context, never from inputs.
-import api, { route } from '@forge/api';
+import api, { getAppContext, route } from '@forge/api';
 import { forgeClient } from '../forge/client';
 import { commentsAsUser, issueAsUser, userVisibility } from '../forge/asUser';
 import { ledgerStore, loadApprovers, loadProtectedPaths, loadSettings, makeEngineDeps, withIndexing } from '../forge/app';
 import { checkDiffAction as checkDiff } from './diff';
+import { prepareEvidence } from './evidence';
+import { myName, visibleHistory } from '../forge/history';
 import { twgFor } from '../forge/twg';
 import { adrWriterAsUser } from '../forge/adr';
 import { publishAdr } from '../adr/publish';
-import { ActionError, checkPrecedent, explainWhy, recordDecision, searchDecisions, whoKnows, type ActionDeps } from './core';
+import { docOf } from '../code/export';
+import { ActionError, checkPrecedent, guardrailContext, explainWhy, recordDecision, searchDecisions, whoKnows, type ActionDeps } from './core';
 
 async function deps(context?: any): Promise<ActionDeps> {
   const { twg, cloudId } = twgFor(context);
@@ -81,3 +84,28 @@ export const checkDiffAction = (payload: any) =>
 export const explainWhyAction = (payload: any, context: any) => run('explain-why', async () => explainWhy(payload ?? {}, await deps(context)));
 
 export const whoKnowsAction = (payload: any, context: any) => run('who-knows', async () => whoKnows(payload ?? {}, await deps(context)));
+
+/** HQ's address on this site: jira:globalPage lives at /jira/apps/{appId}/{envId}. */
+async function hqUrl(): Promise<string> {
+  const c = getAppContext();
+  return `${(await forgeClient().siteUrl()).replace(/\/+$/, '')}/jira/apps/${c.appAri.appId}/${c.environmentAri.environmentId}`;
+}
+
+export const prepareEvidenceAction = (payload: any, context: any) =>
+  run('prepare-evidence', async () => {
+    const accountId = accountIdOf(context);
+    if (!accountId) throw new ActionError('Preparing evidence needs a signed-in user.');
+    const [h, site, hq, name] = await Promise.all([visibleHistory(), forgeClient().siteUrl(), hqUrl(), myName().catch(() => undefined)]);
+    const out = prepareEvidence(
+      { ref: payload?.ref, issueKey: payload?.issueKey || (payload?.ref || payload?.from ? undefined : contextIssue(payload)), from: payload?.from, to: payload?.to },
+      { ...h, site, generatedBy: { accountId, ...(name ? { name } : {}) } },
+      hq,
+    );
+    // One guardrail: add the work and people around it (ledger, plus Teamwork Graph when it answers).
+    if ('guardrails' in out && out.guardrails?.length === 1) {
+      const ps = h.precedents.filter((p) => docOf(p) === out.guardrails![0]!.ref);
+      const ctx = await guardrailContext(ps, { ...twgFor(context), getIssue: issueAsUser, siteUrl: site });
+      return { ...out, relatedWork: ctx.relatedWork, people: ctx.people, teamworkGraph: ctx.teamworkGraph };
+    }
+    return out;
+  });

@@ -257,6 +257,33 @@ modules:
           type: string
           required: true
           description: The topic, e.g. "webhooks"
+    - key: prepare-evidence
+      name: Prepare evidence
+      function: action-evidence
+      actionVerb: GET
+      description: |
+        Audit evidence for a guardrail, issue or date range: incident, controls, what it caught, and each exception with who signed off and their role. Answers "who signed off on this exception?". Links to the pack download in HQ.
+      inputs:
+        ref:
+          title: Guardrail
+          type: string
+          required: false
+          description: The guardrail's document reference, e.g. ADR-007 or INC-12
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: Jira issue key, to limit the evidence to one issue, e.g. PAY-41. Defaults to the issue in view when no guardrail or dates are given
+        from:
+          title: From date
+          type: string
+          required: false
+          description: Start of a date range as YYYY-MM-DD, e.g. 2026-11-01
+        to:
+          title: To date
+          type: string
+          required: false
+          description: End of a date range as YYYY-MM-DD, e.g. 2026-11-30
   rovo:agent:
     - key: precedent-agent
       name: Never Twice
@@ -265,7 +292,8 @@ modules:
       conversationStarters:
         - Would this repeat a past incident?
         - Why do we sign webhooks?
-        - Record a decision
+        - Who signed off on this exception?
+        - Prepare the evidence for ADR-007
       actions:
         - search-decisions
         - check-precedent
@@ -273,6 +301,7 @@ modules:
         - record-decision
         - explain-why
         - who-knows
+        - prepare-evidence
   rovo:mcp:
     - key: precedent-mcp
       name: Never Twice MCP
@@ -283,6 +312,7 @@ modules:
         - record-decision
         - explain-why
         - who-knows
+        - prepare-evidence
   function:
     - key: resolver
       handler: index.handler
@@ -312,6 +342,8 @@ modules:
       handler: index.explainWhyAction
     - key: action-who
       handler: index.whoKnowsAction
+    - key: action-evidence
+      handler: index.prepareEvidenceAction
 
 resources:
   - key: panel-ui

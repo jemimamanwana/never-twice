@@ -377,3 +377,77 @@ export async function whoKnows(input: { topic?: unknown }, deps: ActionDeps) {
     ...(graphAdded ? { note: `${graphAdded} ${graphAdded === 1 ? 'person comes' : 'people come'} only from Teamwork Graph activity on these sources; say so when naming them.` } : {}),
   };
 }
+
+// ---------- guardrail context (HQ, evidence) ----------
+
+type From = 'ledger' | 'teamwork-graph' | 'ledger+teamwork-graph';
+const merge = (a: From | undefined, b: From): From => (!a || a === b ? b : 'ledger+teamwork-graph');
+
+export type GuardrailContext = {
+  relatedWork: { key: string; summary?: string; url?: string; from: From; via?: string }[];
+  people: { name: string; accountId?: string; why: string[]; from: From }[];
+  /** used: TWG added something; empty: it answered with nothing new; off: no keys, no user, or an error. */
+  teamworkGraph: 'used' | 'empty' | 'off';
+};
+
+/**
+ * Work items and people around one guardrail (all precedents sharing a document ref). The ledger
+ * answers on its own: the issues behind the precedents and the people who decided them or own that
+ * work. Teamwork Graph only adds to it, and every addition is labelled so the UI can say so.
+ */
+export async function guardrailContext(
+  ps: Precedent[], deps: Pick<ActionDeps, 'twg' | 'cloudId' | 'getIssue'> & { siteUrl: string },
+): Promise<GuardrailContext> {
+  const site = deps.siteUrl.replace(/\/+$/, '');
+  const work = new Map<string, GuardrailContext['relatedWork'][number]>();
+  const people = new Map<string, GuardrailContext['people'][number]>();
+  const credit = (name: string | undefined, accountId: string | undefined, why: string, from: 'ledger' | 'teamwork-graph') => {
+    if (!name || name === 'Unknown') return;
+    const k = (accountId && [...people].find(([, e]) => e.accountId === accountId)?.[0]) || name.toLowerCase();
+    const e = people.get(k) ?? { name, why: [], from };
+    e.accountId ??= accountId;
+    e.from = merge(people.has(k) ? e.from : undefined, from);
+    if (!e.why.includes(why) && e.why.length < 3) e.why.push(why);
+    people.set(k, e);
+  };
+
+  for (const p of ps) p.deciderNames.forEach((n) => credit(n, undefined, `${p.kind === 'lesson' ? 'Lesson from' : 'Decided'} ${refOf(p)}`, 'ledger'));
+
+  // Bounded: the first few issues behind the guardrail, read as the viewer (null when they can't).
+  const keys = [...new Set(ps.flatMap(issueKeysOf))].slice(0, 6);
+  const targets: TwgTarget[] = [];
+  await Promise.all(keys.map(async (key) => {
+    const json = await deps.getIssue(key).catch(() => null);
+    if (!json) return;
+    work.set(key, { key, ...(json.fields?.summary ? { summary: String(json.fields.summary) } : {}), url: `${site}/browse/${key}`, from: 'ledger' });
+    const a = json.fields?.assignee;
+    if (a?.displayName) credit(a.displayName, a.accountId, `Assignee on ${key}`, 'ledger');
+    if (deps.cloudId && json.id) targets.push({ ari: issueAri(deps.cloudId, String(json.id)), label: key });
+  }));
+
+  if (!deps.twg || deps.twg === NO_TWG || !deps.cloudId) {
+    return { relatedWork: [...work.values()], people: [...people.values()], teamworkGraph: 'off' };
+  }
+  for (const p of ps.slice(0, 3)) {
+    const sk = sourceKeyOf(p);
+    if (sk.startsWith('confluence:')) targets.push({ ari: pageAri(deps.cloudId, sk.slice('confluence:'.length)), label: refOf(p) });
+  }
+  const unique = [...new Map(targets.map((t) => [t.ari, t])).values()];
+  const [graphPeople, graphWork] = await Promise.all([
+    deps.twg.peopleFor(unique),
+    deps.twg.relatedWorkFor ? deps.twg.relatedWorkFor(unique) : Promise.resolve([]),
+  ]);
+  for (const w of graphWork) {
+    const seen = work.get(w.key);
+    if (seen) seen.from = merge(seen.from, 'teamwork-graph');
+    else work.set(w.key, { key: w.key, ...(w.summary ? { summary: w.summary } : {}), url: w.url ?? `${site}/browse/${w.key}`, from: 'teamwork-graph', via: w.via });
+  }
+  for (const g of graphPeople) credit(g.name, g.accountId, `Worked on ${g.via}`, 'teamwork-graph');
+  const added = [...work.values(), ...people.values()].some((x) => x.from !== 'ledger');
+  return {
+    // Ledger evidence first, then what only the graph knew.
+    relatedWork: [...work.values()].sort((a, b) => Number(a.from === 'teamwork-graph') - Number(b.from === 'teamwork-graph')).slice(0, 12),
+    people: [...people.values()].sort((a, b) => Number(a.from === 'teamwork-graph') - Number(b.from === 'teamwork-graph')).slice(0, 8),
+    teamworkGraph: added ? 'used' : 'empty',
+  };
+}

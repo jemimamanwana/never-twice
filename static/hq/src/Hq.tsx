@@ -1,6 +1,6 @@
 // Never Twice HQ (jira:globalPage): guardrails and what they caught, the activity timeline, and
 // evidence packs for audits. Atlaskit components and design tokens, so light and dark themes follow Jira.
-import { invoke, router } from '@forge/bridge';
+import { invoke, router, view } from '@forge/bridge';
 import Button from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import Heading from '@atlaskit/heading';
@@ -98,11 +98,77 @@ function Failed({ text, retry }: { text: string; retry: () => void }) {
 
 // ---------- Guardrails tab ----------
 
+// ---------- guardrail context (ledger + Teamwork Graph) ----------
+
+type From = 'ledger' | 'teamwork-graph' | 'ledger+teamwork-graph';
+type GuardrailCtx = {
+  relatedWork: { key: string; summary?: string; url?: string; from: From; via?: string }[];
+  people: { name: string; why: string[]; from: From }[];
+  teamworkGraph: 'used' | 'empty' | 'off';
+};
+
+/** The badge every Teamwork Graph-sourced item carries, so it's clear what the ledger knew and what the graph added. */
+const ViaTwg = ({ from }: { from: From }) =>
+  from === 'ledger' ? null : <Lozenge appearance="new">{from === 'teamwork-graph' ? 'via Teamwork Graph' : 'also in Teamwork Graph'}</Lozenge>;
+
+function GuardrailContext({ guardrailRef }: { guardrailRef: string }) {
+  const [ctx, setCtx] = useState<GuardrailCtx | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      setCtx((await invoke('getGuardrailContext', { ref: guardrailRef })) as GuardrailCtx);
+    } catch (e) {
+      setError(errText(e, 'Couldn’t load related work.'));
+    }
+  }, [guardrailRef]);
+  useEffect(() => void load(), [load]);
+  if (error) return <Failed text={error} retry={load} />;
+  if (!ctx) return <div aria-busy="true" style={{ marginTop: 8 }}><Skeleton w="60%" /><Skeleton w="40%" /></div>;
+  const none = !ctx.relatedWork.length && !ctx.people.length;
+  return (
+    <div style={{ marginTop: 8, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, fontSize: 13 }}>
+      {none ? <p style={{ color: t.subtle, margin: 0 }}>No linked work or people recorded for {guardrailRef}.</p> : null}
+      {ctx.relatedWork.length ? (
+        <div>
+          <div style={{ fontWeight: 600, marginBottom: 4 }}>Related work</div>
+          <ul style={{ margin: 0, padding: 0 }}>
+            {ctx.relatedWork.map((w) => (
+              <li key={w.key} style={{ listStyle: 'none', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: '2px 0' }}>
+                <button style={{ ...linkBtn, fontWeight: 600 }} onClick={() => open(w.url ?? '')}>{w.key}</button>
+                {w.summary ? <span style={{ color: t.subtle }}>{w.summary}</span> : null}
+                <ViaTwg from={w.from} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {ctx.people.length ? (
+        <div>
+          <div style={{ fontWeight: 600, marginBottom: 4 }}>People</div>
+          <ul style={{ margin: 0, padding: 0 }}>
+            {ctx.people.map((p) => (
+              <li key={p.name} style={{ listStyle: 'none', padding: '2px 0' }}>
+                <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><strong>{p.name}</strong><ViaTwg from={p.from} /></span>
+                <div style={{ fontSize: 12, color: t.subtlest }}>{p.why.join(' · ')}</div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {ctx.teamworkGraph === 'off' ? (
+        <p style={{ gridColumn: '1 / -1', fontSize: 12, color: t.subtlest, margin: 0 }}>From the ledger. Teamwork Graph adds linked work and people when it’s connected.</p>
+      ) : null}
+    </div>
+  );
+}
+
 const SEV_APPEARANCE: Record<string, 'removed' | 'moved' | 'default'> = { 'sev-1': 'removed', 'sev-2': 'moved', 'sev-3': 'default' };
 const all = (label: string): Option => ({ label, value: '' });
 
 function GuardrailsTab({ onPack }: { onPack: (ref: string) => void }) {
   const [rows, setRows] = useState<GuardrailRow[] | null>(null);
+  const [openRef, setOpenRef] = useState<string | null>(null);
   const [site, setSite] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -171,8 +237,12 @@ function GuardrailsTab({ onPack }: { onPack: (ref: string) => void }) {
               <span title="Bitbucket results stay on each pull request: the apps don't call each other (Runs on Atlassian)">Bitbucket: on each pull request</span>
               <span>Since {r.decided}</span>
               <button style={{ ...linkBtn, fontSize: 12 }} onClick={() => open(r.source.url.startsWith('http') ? r.source.url : `${site}${r.source.url}`)}>{r.source.label} ↗</button>
+              <Button appearance="subtle" spacing="compact" aria-expanded={openRef === r.ref} onClick={() => setOpenRef(openRef === r.ref ? null : r.ref)}>
+                {openRef === r.ref ? 'Hide related work' : 'Related work and people'}
+              </Button>
               <Button appearance="subtle" spacing="compact" onClick={() => onPack(r.ref)}>Export evidence pack</Button>
             </div>
+            {openRef === r.ref ? <GuardrailContext guardrailRef={r.ref} /> : null}
           </li>
         ))}
       </ul>
@@ -348,6 +418,16 @@ export function Hq() {
     }
   }, []);
   useEffect(() => void load(), [load]);
+
+  // Deep links from the agent: .../evidence?ref=ADR-007 opens the Evidence tab with that guardrail picked.
+  useEffect(() => {
+    view.createHistory().then((h) => {
+      const { pathname, search } = h.location;
+      if (/\/evidence\/?$/.test(pathname)) setTab(2);
+      const ref = new URLSearchParams(search).get('ref');
+      if (ref) { setPreset(ref.slice(0, 120)); setTab(2); }
+    }).catch(() => {});
+  }, []);
 
   return (
     <main style={{ fontFamily: token('font.family.body', 'system-ui, sans-serif'), color: t.text, padding: token('space.300', '24px'), maxWidth: 1040 }}>
