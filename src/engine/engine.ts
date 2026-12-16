@@ -9,7 +9,7 @@ import { incidentTypePhrase } from '../shared/payments';
 import type { AlertType, Guardrail, Precedent } from '../shared/types';
 import { termsOf, type Bm25Index } from './bm25';
 import { judge } from './classify';
-import type { EngineSettings } from './settings';
+import { alertThresholdFor, type EngineSettings } from './settings';
 
 export type WorkItem = {
   key?: string;
@@ -77,7 +77,8 @@ const isOwn = (p: Precedent, key?: string) =>
   !!key && (p.relatedIssueKeys.includes(key) || [`jira:${key}`, `manual:${key}`].includes(sourceKeyOf(p)));
 
 function scopeSignal(p: Precedent, item: WorkItem): { value: number; reason?: string } {
-  const comp = item.components.find((c) => p.scope.components.includes(c));
+  // Ledger components are stored lowercased; compare the same way whatever the caller passed.
+  const comp = item.components.find((c) => p.scope.components.includes(c.toLowerCase()));
   if (comp) return { value: 1, reason: `Same component: ${comp}` };
   if (p.scope.projectKeys.includes(item.projectKey)) return { value: 0.6, reason: `Same project: ${item.projectKey}` };
   // Space-wide decisions (meeting notes, ADRs without components) apply everywhere, weakly.
@@ -172,7 +173,7 @@ function verdictOf(p: Precedent, type: AlertType, v: ReturnType<typeof judge>) {
 }
 
 /** Scores one candidate; returns null when it doesn't clear the gates. */
-function evaluate(p: Precedent, hit: { raw: number; matched: string[] }, idx: Bm25Index, a: ReturnType<typeof analyse>, item: WorkItem, s: EngineSettings, now: Date): Match | null {
+function evaluate(p: Precedent, hit: { raw: number; matched: string[] }, idx: Bm25Index, a: ReturnType<typeof analyse>, item: WorkItem, s: EngineSettings, threshold: number, now: Date): Match | null {
   if (p.status !== 'active' || isOwn(p, item.key)) return null;
   const self = idx.selfScore(p.id, termsOf(p));
   const verdict = judge(p, a.text, a.terms);
@@ -194,7 +195,7 @@ function evaluate(p: Precedent, hit: { raw: number; matched: string[] }, idx: Bm
   const link = linkSignal(p, a.refs);
   const signals: Signals = { text, tag: tagSignal(p, a.features), scope: scope.value, recency: recencySignal(p, now), link: link.value };
   const score = W.text * signals.text + W.tag * signals.tag + W.scope * signals.scope + W.recency * signals.recency + W.link * signals.link;
-  if (score < s.alertThreshold) return null;
+  if (score < threshold) return null;
 
   const words = (stems: string[]) =>
     distinctWords([...stems].sort((x, y) => idx.idf(y) - idx.idf(x)).map((t) => a.surface.get(t) ?? t)).slice(0, 4);
@@ -227,6 +228,7 @@ export async function checkWorkItem(item: WorkItem, deps: EngineDeps, s: EngineS
   const idx = await deps.loadIndex(a.terms);
   if (!idx) return [];
 
+  const threshold = alertThresholdFor(s, idx.meta.N);
   const ranked = [...idx.search(a.terms)].sort((x, y) => y[1].raw - x[1].raw).slice(0, CANDIDATES);
   const precedents = await Promise.all(ranked.map(([id]) => deps.getPrecedent(id)));
 
@@ -234,7 +236,7 @@ export async function checkWorkItem(item: WorkItem, deps: EngineDeps, s: EngineS
   ranked.forEach(([, hit], i) => {
     const p = precedents[i];
     if (!p) return; // index ahead of or behind the ledger: skip, the next rebuild fixes it
-    const m = evaluate(p, hit, idx, a, item, s, now);
+    const m = evaluate(p, hit, idx, a, item, s, threshold, now);
     if (!m) return;
     const g = groups.get(groupOf(p)) ?? [];
     g.push(m);

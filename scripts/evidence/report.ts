@@ -10,7 +10,8 @@ const ciShort = (c: CI) => `${p(c.value)} [${p(c.lo)}, ${p(c.hi)}]`;
 export function report(e: Evidence) {
   const s1 = e.study1, t = e.study2.test, st = e.study2.settings;
   const d = s1.dataset;
-  const eng = t.engine, kw = t.keyword, rnd = t.random, ship = t.engineShippedDefault;
+  const eng = t.engine, kw = t.keyword, rnd = t.random, ship = t.engineShippedDefault, flat = t.engineFlatSmallThreshold;
+  const shipRule = `${ship.small.toFixed(2)} up to ${n(ship.smallLedger)} entries, rising to ${ship.large.toFixed(2)} at ${n(ship.largeLedger)}`;
   // Like-for-like: both methods held to the same false-alert budget, the difference with a paired CI.
   const budgets = t.atAlertBudget.filter((b) => b.engine && b.keyword && b.recall5Difference);
   const budgetLine = (b: (typeof budgets)[number]) => {
@@ -37,7 +38,7 @@ Never Twice's claim is that teams repeat incidents they've already fixed, and th
 - **Mostly nobody pointed back.** ${p(s1.strict.notMentioningShare.value)} of linked repeats never mention the original's key in their summary or description. Whoever filed the repeat didn't point back to the old bug; the link came later.
 - **The real engine, replayed without lookahead,** put the original bug in its top 5 alerts for **${p(eng.recall5.value)}** of held-out repeats (top 1: ${p(eng.recall1.value)}), and raised some alert on **${p(eng.falseAlert.value)}** of unlinked issues.
 - **Against the baselines.** Tuned the same way, keyword overlap reaches ${p(kw.recall5.value)} recall@5, but at ${p(kw.falseAlert.value)} false alerts, ${(kw.falseAlert.value / Math.max(eng.falseAlert.value, 1e-9)).toFixed(0)} times the engine's rate; random gets ${p(rnd.recall5.value)}. Two points at different false-alert rates aren't comparable, so the fair test holds both to the same budget: ${budgets.length ? budgets.map(budgetLine).join('; ') : 'no budget was reachable by both methods'}.${noKeywordBudgets.length ? ` Keyword overlap can't get its false alerts down to ${noKeywordBudgets.join(' or ')} at any threshold.` : ''}
-- **The shipped default threshold is wrong for a big ledger.** At ${ship.threshold.toFixed(2)}, tuned on the small demo ledger, the engine alerts on ${p(ship.falseAlert.value)} of unlinked issues when the ledger holds thousands of fixed bugs. A threshold near ${eng.threshold.toFixed(2)} is what this data supports.
+- **One threshold doesn't fit every ledger.** A flat ${flat.threshold.toFixed(2)}, tuned on the small demo ledger, alerted on ${p(flat.falseAlert.value)} of unlinked issues once the ledger held thousands of fixed bugs. The engine now scales its threshold with ledger size (${shipRule}); as shipped, it finds ${p(ship.recall5.value)} of repeats at recall@5 with alerts on ${p(ship.falseAlert.value)} of unlinked issues.
 
 These are modest numbers, and they're published as they came out. Most repeats are not caught. The engine was built for decisions and postmortems written to be found again; here it only gets a bug's one-line summary as the guardrail. Read the limits below before quoting anything.
 
@@ -84,7 +85,7 @@ Hyperledger, JFrog and Mindville close bugs as "Done", so they have no "Fixed" b
 - **Projects:** the ${st.projects} projects with the most fixed bugs among those with at least ${st.minRepeatsPerProject} same-project linked repeats, across ${new Set(e.study2.projects.map((x) => x.id.split('/')[0])).size} instances. Up to ${st.maxRepeatsPerProject} repeats sampled per project (seeded), so no single project dominates.
 - **Negatives:** the same number of random issues from the same project with no links of any kind and never reopened, created after the project's first fix.
 - **Leakage guards:** Jira keys are stripped from the text the matcher sees, and the issue's links aren't passed in (they're the answer). Descriptions are cut at ${n(st.maxDescription)} characters.
-- **One threshold, tuned on half the projects.** Projects are split by a hash of their id: ${tuneProjects.length} for tuning, ${testProjects.length} held out. The engine's alert threshold (shipped default ${e.reporting.shippedThreshold}) is the only thing tuned: it maximises recall@5 minus false-alert rate on the tuning half. Every other engine setting is the shipped default. **All numbers below are from the held-out half.**
+- **One threshold, tuned on half the projects.** Projects are split by a hash of their id: ${tuneProjects.length} for tuning, ${testProjects.length} held out. The engine's alert threshold is the only thing tuned, as one flat value (the shipped engine scales it with ledger size, ${shipRule}; its row below uses that rule): it maximises recall@5 minus false-alert rate on the tuning half. Every other engine setting is the shipped default. **All numbers below are from the held-out half.**
 - **Metrics:** recall@1 / recall@5: the original bug is the first / among the first five alerts the panel would show. False-alert rate: share of negatives with at least one alert. Intervals: 95% bootstrap resampling whole projects (${n(st.bootstrapReps)} resamples).
 
 **Held out: ${t.projects} projects, ${n(t.positives)} repeats, ${n(t.negatives)} negatives, median ledger size ${n(t.medianPool)} fixed bugs.**
@@ -92,7 +93,8 @@ Hyperledger, JFrog and Mindville close bugs as "Done", so they have no "Fixed" b
 | Method | Threshold | Recall@1 | Recall@5 | False-alert rate |
 |---|---|---|---|---|
 | **Never Twice** (tuned) | ${eng.threshold.toFixed(2)} | ${ciShort(eng.recall1)} | ${ciShort(eng.recall5)} | ${ciShort(eng.falseAlert)} |
-| Never Twice (shipped default) | ${ship.threshold.toFixed(2)} | ${ciShort(ship.recall1)} | ${ciShort(ship.recall5)} | ${ciShort(ship.falseAlert)} |
+| Never Twice (shipped, scaled by ledger size) | ${ship.small.toFixed(2)}–${ship.large.toFixed(2)} | ${ciShort(ship.recall1)} | ${ciShort(ship.recall5)} | ${ciShort(ship.falseAlert)} |
+| Never Twice (flat small-ledger threshold, before scaling) | ${flat.threshold.toFixed(2)} | ${ciShort(flat.recall1)} | ${ciShort(flat.recall5)} | ${ciShort(flat.falseAlert)} |
 | Keyword overlap (tuned) | ${kw.threshold.toFixed(2)} | ${ciShort(kw.recall1)} | ${ciShort(kw.recall5)} | ${ciShort(kw.falseAlert)} |
 | Random, 5 per issue | n/a | ${ciShort(rnd.recall1)} | ${ciShort(rnd.recall5)} | ${ciShort(rnd.falseAlert)} |
 

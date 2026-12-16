@@ -45,7 +45,7 @@ export type CaseResult = {
 };
 
 /** Engine settings for the backtest run: the shipped defaults, except the one threshold, which is applied afterwards. */
-export const RUN_SETTINGS: EngineSettings = { ...DEFAULT_SETTINGS, alertThreshold: 0, maxAlerts: 40 };
+export const RUN_SETTINGS: EngineSettings = { ...DEFAULT_SETTINGS, alertThreshold: 0, largeLedgerThreshold: 0, maxAlerts: 40 };
 
 /** Text the matcher sees: Jira keys stripped, so "dup of FOO-12" can't hand the engine the answer. */
 export const clean = (s: string) => s.replace(KEY_RE, ' ');

@@ -17,9 +17,10 @@ type Stats = {
   status: RescanStatus | null;
 };
 
-type Settings = { alertThreshold: number; minTextScore: number; minMatchedTerms: number; repeatIncidentText: number; maxAlerts: number };
+type Settings = { alertThreshold: number; largeLedgerThreshold: number; minTextScore: number; minMatchedTerms: number; repeatIncidentText: number; maxAlerts: number };
 const FIELDS: { key: keyof Settings; label: string; help: string; step: number; min: number; max: number }[] = [
-  { key: 'alertThreshold', label: 'Alert threshold', help: 'Minimum overall score (0–1). Higher means fewer, surer alerts.', step: 0.05, min: 0, max: 1 },
+  { key: 'alertThreshold', label: 'Alert threshold', help: 'Minimum overall score (0–1) while the ledger is small (up to 100 entries). Higher means fewer, surer alerts.', step: 0.05, min: 0, max: 1 },
+  { key: 'largeLedgerThreshold', label: 'Alert threshold, large ledger', help: 'Minimum score once the ledger holds 1,000 entries or more. In between, the threshold rises gradually. A big ledger needs surer matches to stay quiet.', step: 0.01, min: 0, max: 1 },
   { key: 'minTextScore', label: 'Minimum text match', help: 'Share of a decision’s key words that must appear in the work item (0–1).', step: 0.05, min: 0, max: 1 },
   { key: 'minMatchedTerms', label: 'Minimum shared words', help: 'Distinct words in common for a plain match. A clear conflict can rest on one decisive word.', step: 1, min: 1, max: 10 },
   { key: 'repeatIncidentText', label: 'Repeat-incident similarity', help: 'How close a work item must be to an incident lesson to flag a repeat (0–1).', step: 0.05, min: 0, max: 1 },
