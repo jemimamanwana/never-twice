@@ -112,6 +112,19 @@ Because the seed eval doubles as the tuning set, there's a second set: 10 work i
 | Held-out, should alert | _pending: cases being written_ |
 | Held-out, should NOT alert | _pending_ |
 
+### Backtest on real Jira history
+
+The seed and held-out evals are small and written by us. So we also replayed real history: the [Public Jira Dataset](https://doi.org/10.5281/zenodo.5882881) (Montgomery et al., MSR 2022, CC BY 4.0), through the real engine with no lookahead. Full method, baselines, charts and limits: [docs/EVIDENCE.md](docs/EVIDENCE.md). Regenerate with `npm run evidence`.
+
+<!-- evidence:start -->
+- **Repeats are real.** Of 488,260 fixed bugs across 16 public Jira instances (2,686,282 issues), 6.2% came back as a duplicate, regression, caused bug or reopen (95% CI 5.3–7.1%; 9.3% counting "relates to" links). The median one came back in 11 days, and 93.7% of linked repeats never mention the original bug.
+- **Would Never Twice have caught them?** Every fixed bug became a guardrail the moment it was fixed, and each repeat was checked against only the bugs fixed before it was filed. On 20 held-out projects (3,117 repeats), at a threshold of 0.87 tuned on the other 20, the original bug was in the top 5 alerts for 5.9% of repeats (95% CI 4.6–7.4%), with alerts on 2.8% of unlinked issues.
+- **Baselines.** With false alerts held to 30% for both, Never Twice finds 16.9% of repeats against 10.8% for keyword overlap, 6.1 points ahead (95% CI 5.1–7.1). Random picks get 0.3%.
+- **What we learned.** Most repeats are not caught: a one-line bug summary is thin material for a guardrail, and real postmortems say much more. And the shipped default threshold of 0.40, tuned on the small demo ledger, alerts on 94.8% of unlinked issues once the ledger holds thousands of entries.
+<!-- evidence:end -->
+
+`scripts/check-readme-numbers.mjs` fails CI if a number between the evidence markers isn't in [`docs/evidence.json`](docs/evidence.json), and `test/backtest.test.ts` re-scores a frozen sample of 300 cases on every run.
+
 ## Run live
 
 Measured on the dev site from the app's own logs (`npm run timings`): every handler logs its duration, and "create → alert" runs from Jira's `created` timestamp on the issue to the moment Never Twice has stored the alerts, trigger delivery included.
