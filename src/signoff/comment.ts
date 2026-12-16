@@ -1,6 +1,7 @@
 // The Jira comment posted by "Request sign-off". It mentions the approvers and ends with a marker,
 // so the Jira extractor skips it: the app name ("Never Twice") reads like a rule to the pattern
 // extractor, and a sign-off request is not a team decision.
+import { signoffAsk } from '../shared/copy';
 import type { Approver } from './policy';
 
 export const SIGNOFF_MARKER = 'Sign-off request sent with Never Twice.';
@@ -15,8 +16,7 @@ export function signoffComment(o: { approvers: Approver[]; ref: string; verdict?
     ...(i ? [{ type: 'text', text: ' ' }] : []),
     { type: 'mention', attrs: { id: a.accountId, text: `@${a.name ?? a.role}` } },
   ]);
-  const ask = `: please review ${o.ref} on ${o.issueKey}.${o.verdict ? ` ${o.verdict}` : ''} ` +
-    'Open the Never Twice panel on this work item to acknowledge it with a reason or override it with a new decision.';
+  const ask = signoffAsk(o.ref, o.issueKey, o.verdict);
   return {
     type: 'doc',
     version: 1,

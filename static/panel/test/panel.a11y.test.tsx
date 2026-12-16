@@ -67,6 +67,12 @@ describe('issue panel accessibility (axe)', () => {
     await check('empty');
   });
 
+  it('out-of-scope state', async () => {
+    await mount({ issueKey: 'HR-7', checkedAt: '', alerts: [], outOfScope: { project: 'HR' } });
+    expect(screen.getByText(/Not a project Never Twice reads/)).toBeTruthy();
+    await check('out of scope');
+  });
+
   it('error state', async () => {
     await mount(null, true);
     expect(screen.getByRole('alert')).toBeTruthy();

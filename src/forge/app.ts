@@ -6,7 +6,7 @@ import { ShardedIndexStore } from '../engine/indexStore';
 import { DEFAULT_SETTINGS, parseSettings, type EngineSettings } from '../engine/settings';
 import { workItemFromApi } from '../ingest/api';
 import { mergeGuardrails } from '../ingest/guardrail';
-import { DEFAULT_SCOPE, parseScope, type IngestScope } from '../ingest/scope';
+import { DEFAULT_SCOPE, issueInScope, parseScope, type IngestScope } from '../ingest/scope';
 import { parseApprovers, type Approver } from '../signoff/policy';
 import type { ProtectedPath } from '../code/checkers';
 import { newEvent, precedentIdsOf } from '../activity/log';
@@ -136,8 +136,12 @@ export function makeEngineDeps(): EngineDeps {
   };
 }
 
-/** Checks an issue against the ledger and stores the resulting alerts. Null if the issue can't be read. */
+/**
+ * Checks an issue against the ledger and stores the resulting alerts. Null if the issue can't be read,
+ * or is outside the admin's scope (house rule: out-of-scope projects are never read).
+ */
 export async function checkIssue(issueKey: string, client: AtlassianClient = forgeClient()): Promise<StoredAlert[] | null> {
+  if (!issueInScope(await loadScope(), issueKey)) return null;
   const json = await client.getIssue(issueKey);
   if (!json) return null;
   const matches = await checkWorkItem(workItemFromApi(json), makeEngineDeps(), await loadSettings());

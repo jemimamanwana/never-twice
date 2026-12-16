@@ -5,6 +5,9 @@
 // - Acknowledging or overriding needs a written reason; "it's fine" with no why is not a sign-off.
 // - A sev-1 guardrail is signed off only by someone on the approver list. Everyone else can ask.
 // - With no approvers configured, nobody is locked out: any user can sign off with a reason.
+// - Nobody clears a sev-1 guardrail they caused or own: not the guardrail's owner (the incident's
+//   commander), and not the reporter or assignee of the work that would repeat it. Approvers included.
+import { selfSignoffError } from '../shared/copy';
 import type { Guardrail } from '../shared/types';
 
 export type Approver = { accountId: string; role: string; name?: string };
@@ -55,7 +58,10 @@ export type Verdict = { ok: true; role?: string } | { ok: false; error: string }
  * the acknowledgement note, or an override's rationale. Returns the actor's approver role, if any,
  * so it can be recorded with the resolution.
  */
-export function authorize(action: Action, o: { actorId: string | undefined; approvers: Approver[]; guardrail?: Guardrail; reason?: string }): Verdict {
+export function authorize(
+  action: Action,
+  o: { actorId: string | undefined; approvers: Approver[]; guardrail?: Guardrail; reason?: string; causedBy?: (string | undefined)[] },
+): Verdict {
   if (!o.actorId) return { ok: false, error: 'Sign in to act on this alert' };
   const role = approverOf(o.actorId, o.approvers)?.role;
   if (action === 'reopen') return { ok: true, ...(role ? { role } : {}) };
@@ -66,6 +72,11 @@ export function authorize(action: Action, o: { actorId: string | undefined; appr
   }
   if (reason.length > MAX_REASON && action !== 'override') return { ok: false, error: `Keep the reason under ${MAX_REASON} characters` };
 
+  if (o.guardrail?.severity === 'sev-1') {
+    const own = o.guardrail.owner.accountIds.includes(o.actorId);
+    const caused = (o.causedBy ?? []).includes(o.actorId);
+    if (own || caused) return { ok: false, error: selfSignoffError(o.guardrail.incident, own) };
+  }
   if (needsSignoff(o.guardrail, o.approvers) && !role) {
     const who = orList(rolesOf(o.approvers));
     return { ok: false, error: `${o.guardrail!.incident} is a sev-1 guardrail. Only an approver (${who}) can sign it off. Use “Request sign-off” to ask one.` };

@@ -2,9 +2,11 @@
 // holds the inputs the agent extracted (untrusted: LLM-filled) plus the product context; the user's
 // accountId comes from the invocation context, never from inputs.
 import api, { getAppContext, route } from '@forge/api';
+import { actions as say } from '../shared/copy';
 import { forgeClient } from '../forge/client';
 import { commentsAsUser, issueAsUser, userVisibility } from '../forge/asUser';
-import { ledgerStore, loadApprovers, loadProtectedPaths, loadSettings, makeEngineDeps, withIndexing } from '../forge/app';
+import { ledgerStore, loadApprovers, loadProtectedPaths, loadScope, loadSettings, makeEngineDeps, withIndexing } from '../forge/app';
+import { issueInScope, scopedIssueReader } from '../ingest/scope';
 import { checkDiffAction as checkDiff } from './diff';
 import { prepareEvidence } from './evidence';
 import { myName, visibleHistory } from '../forge/history';
@@ -16,10 +18,17 @@ import { ActionError, checkPrecedent, guardrailContext, explainWhy, recordDecisi
 
 async function deps(context?: any): Promise<ActionDeps> {
   const { twg, cloudId } = twgFor(context);
+  const scope = await loadScope();
   return {
     engine: makeEngineDeps(), ledger: ledgerStore(), settings: await loadSettings(),
-    visible: userVisibility(), getIssue: issueAsUser, getComments: commentsAsUser, twg, cloudId,
+    // House rule: out-of-scope projects are never read, not even when the agent names an issue.
+    visible: userVisibility(), getIssue: scopedIssueReader(scope, issueAsUser), getComments: async (k) => (await scopedIssueReader(scope, commentsAsUser)(k)) ?? [], twg, cloudId,
   };
+}
+
+/** Refuses an issue key outside the admin's scope before anything is fetched. */
+async function inScope(key: unknown) {
+  if (typeof key === 'string' && key.trim() && !issueInScope(await loadScope(), key.trim().toUpperCase())) throw new ActionError(say.outOfScope(key.trim().toUpperCase()));
 }
 
 const accountIdOf = (context: any): string | undefined => context?.principal?.accountId ?? context?.accountId;
@@ -44,7 +53,7 @@ async function run(name: string, fn: () => Promise<unknown>) {
   } catch (e) {
     if (e instanceof ActionError) return { error: e.message };
     console.error(`${name} failed`, e);
-    return { error: 'Never Twice could not complete that just now. Try again in a moment.' };
+    return { error: say.failed };
   }
 }
 
@@ -53,6 +62,7 @@ export const searchDecisionsAction = (payload: any) => run('search-decisions', a
 export const checkPrecedentAction = (payload: any, context: any) =>
   run('check-precedent', async () => {
     const issueKey = payload?.issueKey || (payload?.text ? undefined : contextIssue(payload));
+    await inScope(issueKey);
     return checkPrecedent({ issueKey, text: payload?.text }, await deps(context));
   });
 
@@ -60,14 +70,17 @@ export const recordDecisionAction = (payload: any, context: any) =>
   run('record-decision', async () => {
     const accountId = accountIdOf(context);
     if (!accountId) throw new ActionError('Recording a decision needs a signed-in user.');
+    const issueKey = payload?.issueKey || contextIssue(payload);
+    await inScope(issueKey);
+    const scope = await loadScope();
     const me = await api.asUser().requestJira(route`/rest/api/3/myself`);
     const displayName = me.ok ? (await me.json()).displayName : undefined;
     const siteUrl = await forgeClient().siteUrl();
     return withIndexing((ledger) =>
       recordDecision(
-        { ...payload, issueKey: payload?.issueKey || contextIssue(payload) },
+        { ...payload, issueKey },
         {
-          ledger, getIssue: issueAsUser, siteUrl,
+          ledger, getIssue: scopedIssueReader(scope, issueAsUser), visible: userVisibility(), siteUrl,
           publish: (d) => publishAdr(d, { ledger, writer: adrWriterAsUser(siteUrl), known: () => ledgerStore().listAll() }),
         },
         { accountId, displayName },

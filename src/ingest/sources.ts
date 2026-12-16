@@ -27,16 +27,16 @@ export interface AtlassianClient {
 
 /** `outOfScope` marks a source that was ignored because its space/project isn't in the ingest scope. */
 export type IngestOutcome = IngestResult & { outOfScope?: true };
-const ignored = (): IngestOutcome => ({ created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, redated: 0, outOfScope: true });
+const ignored = (): IngestOutcome => ({ created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, redated: 0, retained: 0, outOfScope: true });
 
 export type Totals = IngestResult & { sources: number; errors: number; skipped: number };
-export const emptyTotals = (): Totals => ({ created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, redated: 0, sources: 0, errors: 0, skipped: 0 });
+export const emptyTotals = (): Totals => ({ created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, redated: 0, retained: 0, sources: 0, errors: 0, skipped: 0 });
 const add = (t: Totals, r: IngestOutcome) => {
   if (r.outOfScope) {
     t.skipped++;
     return;
   }
-  for (const k of ['created', 'updated', 'unchanged', 'removed', 'superseded', 'redated'] as const) t[k] += r[k];
+  for (const k of ['created', 'updated', 'unchanged', 'removed', 'superseded', 'redated', 'retained'] as const) t[k] += r[k];
   t.sources++;
 };
 

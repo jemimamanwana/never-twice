@@ -1,6 +1,7 @@
 // Forge glue for the merge check: Bitbucket REST as the app, nothing else (Runs on Atlassian).
 import api, { route } from '@forge/api';
 import { runMergeCheck, type PrClient } from './check';
+import { merge as say } from '../../../src/shared/copy';
 
 type Event = { workspace: { uuid: string }; repository: { uuid: string }; pullrequest: { id: number }; trigger: { type: string } };
 
@@ -57,6 +58,6 @@ export async function mergeCheck(event: Event) {
     return out;
   } catch (e) {
     console.error('merge-check failed open', e);
-    return { success: true, message: 'Never Twice couldn’t run this check just now, so it isn’t blocking. Re-run it from the pull request.' };
+    return { success: true, message: say.failedOpen };
   }
 }

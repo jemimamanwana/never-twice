@@ -8,6 +8,7 @@
 // - No network calls outside Bitbucket: the file carries everything (exported from Never Twice HQ).
 import { checkDiff } from '../../../src/code/check';
 import { parseRules, RULES_PATH, type Explained, type RulesFile } from '../../../src/code/rules';
+import { merge as say } from '../../../src/shared/copy';
 
 export type Participant = { approved?: boolean; user?: { account_id?: string; display_name?: string } };
 export type PullRequest = {
@@ -72,10 +73,8 @@ export function blockComment(findings: Explained[], pr: PullRequest, rules: Rule
   const site = rules.site.replace(/\/+$/, '');
   const linked = keys.length && site ? [`Linked work: ${keys.map((k) => `[${k}](${site}/browse/${k})`).join(', ')}`, ''] : [];
   const who = rules.approvers.map((a) => (a.name ? `${a.name} (${a.role})` : a.role));
-  const how = who.length
-    ? `To merge: fix the code, or get an approval on this pull request from ${who.join(', ')}.`
-    : 'To merge: fix the code. (No approvers are listed in the guardrails file, so this check can only pass on a fix.)';
-  return ['**Never Twice blocked this merge**', '', ...lines, ...more, '', ...linked, how, '', commentFooter(pr.source?.commit?.hash)].join('\n');
+  const how = say.howToMerge(who);
+  return [say.blockedHeading, '', ...lines, ...more, '', ...linked, how, '', commentFooter(pr.source?.commit?.hash)].join('\n');
 }
 
 export async function runMergeCheck(trigger: Trigger, client: PrClient): Promise<CheckResult> {

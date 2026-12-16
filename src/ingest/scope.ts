@@ -49,3 +49,10 @@ export function scopeJql(scope: IngestScope, bound = 'updated >= -3650d'): strin
   const list = scope.projectKeys.map((k) => `"${k}"`).join(', ');
   return `project in (${list}) AND ${bound} ORDER BY updated DESC`;
 }
+
+/**
+ * House rule: out-of-scope projects are never read. Wraps an issue reader so a key outside the scope
+ * returns null before any request is made, whoever asked for it (panel, agent, related-work lookups).
+ */
+export const scopedIssueReader = <T>(scope: IngestScope, read: (key: string) => Promise<T | null>) =>
+  async (key: string): Promise<T | null> => (issueInScope(scope, key) ? read(key) : null);

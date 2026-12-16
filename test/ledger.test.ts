@@ -10,7 +10,7 @@ const ingestPage = (store: MemoryStore, pg: ConfluencePageInput, now?: string) =
   upsertSource(store, `confluence:${pg.id}`, extractConfluencePage(pg), now);
 
 async function ingestAll(store: MemoryStore) {
-  const totals = { created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, redated: 0 };
+  const totals = { created: 0, updated: 0, unchanged: 0, removed: 0, superseded: 0, redated: 0, retained: 0 };
   for (const pg of seedPages()) {
     const r = await ingestPage(store, pg);
     for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] += r[k];
@@ -30,7 +30,7 @@ describe('idempotent ingestion', () => {
     const first = await ingestAll(store);
     expect(first).toMatchObject({ created: 36, updated: 0, removed: 0 });
     const snapshot = structuredClone([...store.items.entries()]);
-    expect(await ingestAll(store)).toEqual({ created: 0, updated: 0, unchanged: 36, removed: 0, superseded: 0, redated: 0 });
+    expect(await ingestAll(store)).toEqual({ created: 0, updated: 0, unchanged: 36, removed: 0, superseded: 0, redated: 0, retained: 0 });
     expect([...store.items.entries()]).toEqual(snapshot);
   });
 
