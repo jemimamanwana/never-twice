@@ -9,3 +9,6 @@ static/*/node_modules
 
 # Evidence study datasets (PROMPT 5B), never committed
 data/
+replay-dist/
+static/hq/test-results/
+static/hq/playwright-report/

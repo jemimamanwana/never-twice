@@ -3,8 +3,9 @@ import api, { route } from '@forge/api';
 import { Queue, type AsyncEvent } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import Resolver, { type Request } from '@forge/resolver';
-import { alertId, overrideAlert, panelOrder, recordSignoffRequest, setState, type StoredAlert } from './alerts/service';
-import { refOf, sourceLabel } from './engine/engine';
+import { alertId, overrideAlert, recordSignoffRequest, setState } from './alerts/service';
+import { refOf } from './engine/engine';
+import { panelView } from './panel/view';
 import { alertGuardrail, alertStore, checkIssue, ledgerStore, loadApprovers, loadProtectedPaths, loadScope, loadSettings, makeEngineDeps, rebuildIndex, saveApprovers, saveProtectedPaths, saveScope, saveSettings, withIndexing } from './forge/app';
 import { docOf, guardrailsFromLedger } from './code/export';
 import { issueAsUser, userVisibility } from './forge/asUser';
@@ -19,7 +20,6 @@ import { forgeClient } from './forge/client';
 import { issueInScope, projectOfIssueKey, spaceInScope } from './ingest/scope';
 import { ingestConfluencePage, ingestJiraIssue, rescanAll } from './ingest/sources';
 import { sourceKeyOf } from './ledger/store';
-import { incidentTypeLabel, incidentTypesOf } from './shared/payments';
 import { gateDecision, GATED_CATEGORIES, type GateAlert } from './signoff/gate';
 import { authorize, needsSignoff, rolesOf } from './signoff/policy';
 import { signoffComment } from './signoff/comment';
@@ -215,20 +215,6 @@ async function people(ps: Precedent[]): Promise<Map<string, Person[]>> {
   return new Map(ps.map((p) => [p.id, p.deciderNames.length ? p.deciderNames.map((name) => ({ name })) : p.decidedBy.map((id) => users.get(id)).filter((x): x is Person => !!x)]));
 }
 
-const card = (p: Precedent) => ({
-  id: p.id, kind: p.kind, status: p.status, title: p.title, statement: p.statement, rationale: p.rationale,
-  docRef: p.docRef, ref: refOf(p), decidedAt: p.decidedAt,
-  source: { type: p.source.type, url: p.source.url, title: p.source.title, label: sourceLabel(p) },
-  incidentTypes: incidentTypesOf(p).map(incidentTypeLabel),
-});
-
-
-/** The guardrail facts a card shows: severity, impact, owner, payments types. Display only. */
-const guardrailCard = (g: Guardrail | undefined) => g && ({
-  incident: g.incident, severity: g.severity, impact: g.impact, owner: g.owner.names,
-  incidentTypes: g.incidentTypes.map(incidentTypeLabel),
-});
-
 async function panelData(issueKey: string, context: unknown) {
   const accountId: string | undefined = (context as any)?.accountId;
   const [alerts, approvers] = [(await checkIssue(issueKey)) ?? [], await loadApprovers()];
@@ -249,30 +235,7 @@ async function panelData(issueKey: string, context: unknown) {
   );
   // Guardrails merged per card from what the viewer may see (lead + supporting).
   const guardrails = new Map(await Promise.all(alerts.filter((a) => byId.has(a.precedentId)).map(async (a) => [a.id, await alertGuardrail(a, async (id) => byId.get(id))] as const)));
-  const me = approvers.find((x) => x.accountId === accountId);
-  return {
-    issueKey,
-    checkedAt: new Date().toISOString(),
-    viewer: { approverRole: me?.role },
-    approverRoles: rolesOf(approvers),
-    alerts: alerts
-      .filter((a) => byId.has(a.precedentId))
-      .sort(panelOrder)
-      .map((a: StoredAlert) => {
-        const p = byId.get(a.precedentId)!;
-        const g = guardrails.get(a.id);
-        return {
-          id: a.id, type: a.type, score: a.score, verdict: a.verdict, reasons: a.reasons, state: a.state, resolution: a.resolution,
-          guardrail: guardrailCard(g), needsSignoff: needsSignoff(g, approvers), signoff: a.signoff ? { requestedAt: a.signoff.requestedAt } : undefined,
-          precedent: card(p),
-          deciders: deciders.get(p.id) ?? [],
-          goals: (goals.get(p.id) ?? []).map((g) => ({ name: g.name, url: g.url })),
-          supporting: (a.supporting ?? [])
-            .filter((s) => byId.has(s.precedentId))
-            .map((s) => ({ type: s.type, precedent: card(byId.get(s.precedentId)!), deciders: deciders.get(s.precedentId) ?? [] })),
-        };
-      }),
-  };
+  return panelView({ issueKey, alerts, byId, guardrails, deciders, goals, approvers, accountId });
 }
 
 const resolver = new Resolver();

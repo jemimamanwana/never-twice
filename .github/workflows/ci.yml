@@ -46,6 +46,11 @@ jobs:
       - name: Held-out eval
         run: npm run eval:heldout
 
+      - name: Bitbucket app type-check
+        run: |
+          npm ci --prefix apps/bitbucket
+          npx --prefix apps/bitbucket tsc --noEmit -p apps/bitbucket
+
       - name: README evidence numbers come from docs/evidence.json
         run: npm run check:readme
 
@@ -66,6 +71,37 @@ jobs:
         with:
           name: coverage
           path: coverage/
+
+  replay:
+    # The public replay (static/hq/replay): built like GitHub Pages serves it, every screen checked by axe in Chromium.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            static/panel/package-lock.json
+            static/hq/package-lock.json
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix static/panel
+          npm ci --prefix static/hq
+          npx --prefix static/hq playwright install --with-deps chromium
+      - name: Type-check the replay
+        run: npm --prefix static/hq run type-check:replay
+      - name: Playwright + axe on every replay screen (0 violations)
+        run: npm --prefix static/hq run test:replay
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: replay-axe
+          path: |
+            static/hq/replay-dist/axe-report.json
+            static/hq/test-results/
 
   forge-lint:
     # forge lint needs a login. Add FORGE_EMAIL and FORGE_API_TOKEN as repository secrets to enable it.
