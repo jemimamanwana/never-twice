@@ -29,6 +29,8 @@ import { buildPack, markdownFile, type PackScope } from './evidence/pack';
 import { guardrailRows, activityRows } from './hq/activity';
 import type { Guardrail } from './shared/types';
 import type { Precedent } from './shared/types';
+import { clearDemo, DEMO_SIZE, DemoError, freshState, loadDemo, parseTarget, preflight } from './demo/load';
+import { forgeDemoClient, loadDemoState, saveDemoState } from './forge/demo';
 
 const RESCAN_QUEUE = 'rescan-queue';
 const STATUS_KEY = 'rescan:status';
@@ -104,9 +106,45 @@ async function runRescan(trigger: RescanStatus['trigger']) {
   }
 }
 
-/** Queue consumer (timeoutSeconds 900): the manual Rescan button lands here. */
-export async function rescanConsumer(event: AsyncEvent<{ trigger: RescanStatus['trigger'] }>) {
+/** Queue consumer (timeoutSeconds 900): the manual Rescan button lands here, and so do the demo company jobs. */
+export async function rescanConsumer(event: AsyncEvent<{ trigger?: RescanStatus['trigger']; demo?: 'load' | 'clear' }>) {
+  if (event.body?.demo) return runDemo(event.body.demo);
   await runRescan(event.body?.trigger ?? 'manual');
+}
+
+// ---------- the demo company ----------
+
+/**
+ * Load: writes Kopano Pay into the chosen project and space, adds both to the scope, then rescans
+ * (the app's own writes don't fire its triggers). Clear: deletes what the load created and removes
+ * its entries and alerts from the ledger. This is the one place ledger entries are deleted outright:
+ * they are fictional demo data, never a team's real guardrails.
+ */
+async function runDemo(job: 'load' | 'clear') {
+  const s = await loadDemoState();
+  if (!s) return;
+  const t0 = Date.now();
+  try {
+    if (job === 'load') {
+      s.startedAt = new Date().toISOString();
+      await loadDemo(forgeDemoClient(), s, saveDemoState);
+      const scope = await loadScope();
+      await saveScope({ projectKeys: [...new Set([...scope.projectKeys, s.projectKey])], spaceKeys: [...new Set([...scope.spaceKeys, s.spaceKey])] });
+      await runRescan('manual');
+    } else {
+      const removed = await clearDemo(forgeDemoClient(), s, saveDemoState);
+      const ledger = ledgerStore();
+      for (const key of removed) {
+        for (const p of await ledger.listBySource(key)) await ledger.delete(p.id);
+        if (key.startsWith('jira:')) for (const a of await alertStore().listByIssue(key.slice(5))) await alertStore().delete(a.id);
+      }
+      await rebuildIndex();
+    }
+    console.log(`demo ${job} ${s.projectKey}/${s.spaceKey} done`, `ms=${Date.now() - t0}`);
+  } catch (e) {
+    await saveDemoState({ ...((await loadDemoState()) ?? s), state: 'failed', error: e instanceof DemoError ? e.message : 'Stopped part-way. Run it again to finish; nothing is created twice.' });
+    console.error(`demo ${job} failed`, e);
+  }
 }
 
 /** scheduledTrigger, daily. */
@@ -516,6 +554,38 @@ resolver.define('exportGuardrails', async (req) => {
   await adminOnly(req);
   const [all, approvers, protectedPaths, site] = await Promise.all([ledgerStore().listAll(), loadApprovers(), loadProtectedPaths(), forgeClient().siteUrl()]);
   return guardrailsFromLedger(await userVisibility()(all), { site, approvers, protectedPaths });
+});
+
+resolver.define('getDemo', async (req) => {
+  await adminOnly(req);
+  return { state: await loadDemoState(), size: DEMO_SIZE };
+});
+
+resolver.define('loadDemoCompany', async (req) => {
+  await adminOnly(req);
+  const target = parseTarget(req.payload);
+  const prev = await loadDemoState();
+  if (prev && ['queued', 'loading', 'clearing'].includes(prev.state) && Date.now() - Date.parse(prev.startedAt ?? '') < 20 * 60_000) return { state: prev, size: DEMO_SIZE };
+  try {
+    await preflight(forgeDemoClient(), target);
+  } catch (e) {
+    throw new Error(e instanceof DemoError ? e.message : 'Couldn’t check that project and space just now');
+  }
+  // A re-run into the same place resumes; a new place starts a fresh record.
+  const same = prev && prev.projectKey === target.projectKey && prev.spaceKey === target.spaceKey && prev.state !== 'cleared';
+  const s = { ...(same ? prev! : freshState(target)), state: 'queued' as const, startedAt: new Date().toISOString() };
+  await saveDemoState(s);
+  await new Queue({ key: RESCAN_QUEUE }).push({ body: { demo: 'load' } });
+  return { state: s, size: DEMO_SIZE };
+});
+
+resolver.define('clearDemoCompany', async (req) => {
+  await adminOnly(req);
+  const s = await loadDemoState();
+  if (!s || s.state === 'cleared') throw new Error('There is no demo company to clear');
+  await saveDemoState({ ...s, state: 'clearing', startedAt: new Date().toISOString() });
+  await new Queue({ key: RESCAN_QUEUE }).push({ body: { demo: 'clear' } });
+  return { state: await loadDemoState(), size: DEMO_SIZE };
 });
 
 resolver.define('startRescan', async (req) => {
