@@ -42,7 +42,7 @@ Never Twice turns postmortems and decisions into live guardrails for payments te
 ---
 
 ## STEP 0 (today, before anything): unblock Rovo
-admin.atlassian.com → your org → Rovo / AI settings / Apps → AI → activate Rovo for <fallback-site>. Hard-refresh Jira and look for **Ask Rovo** in the top bar. If there's no Rovo option at all, send PROMPT 0B.
+admin.atlassian.com → your org → Rovo / AI settings / Apps → AI → activate Rovo for your dev site. Hard-refresh Jira and look for **Ask Rovo** in the top bar. If there's no Rovo option at all, send PROMPT 0B.
 
 ### PROMPT 0B (only if Rovo can't be enabled)
 ```
@@ -192,7 +192,7 @@ Publish honestly even if numbers are modest. Show the baselines.
 ## PROMPT 6 (Sat 19): Marketplace, held-out eval, security, replay. Feature freeze after this.
 ```
 A. Marketplace: walk me step by step through submitting a PAID listing with the standard free trial
-   from my Developer Space (JayTech Digital). Apps that run in both Jira and Confluence can't be listed
+   from my Developer Space. Apps that run in both Jira and Confluence can't be listed
    free. Cover: vendor/billing details, pricing, listing text (write it), privacy policy + support pages
    (GitHub Pages or markdown in the repo), screenshot list, icon. Stop at each point where I must click
    or accept terms. Goal: the review ticket link today.

@@ -12,3 +12,7 @@ data/
 replay-dist/
 static/hq/test-results/
 static/hq/playwright-report/
+
+# Local files with real site data, never committed
+guardrails.json
+Never Twice_ Payment Incident Prevention.png
