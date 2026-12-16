@@ -9,9 +9,9 @@ Never Twice's claim is that teams repeat incidents they've already fixed, and th
 
 - **Fixed bugs do come back.** 6.2% of 488,260 fixed bugs came back as a duplicate, a regression, a bug it caused, or a reopen (9.3% if "relates to" links count too). Median time to come back: **11 days**.
 - **Mostly nobody pointed back.** 93.7% of linked repeats never mention the original's key in their summary or description. Whoever filed the repeat didn't point back to the old bug; the link came later.
-- **The real engine, replayed without lookahead,** put the original bug in its top 5 alerts for **5.9%** of held-out repeats (top 1: 5.7%), and raised some alert on **2.8%** of unlinked issues.
-- **Against the baselines.** Tuned the same way, keyword overlap reaches 9.2% recall@5, but at 28.8% false alerts, 10 times the engine's rate; random gets 0.3%. Two points at different false-alert rates aren't comparable, so the fair test holds both to the same budget: with false alerts held to 30.0% or less (thresholds picked on the tuning half), Never Twice finds 16.9% at recall@5 and keyword overlap 10.8%: ahead, and the interval excludes zero (difference 6.1 points, 95% CI 5.1 to 7.1). Keyword overlap can't get its false alerts down to 5.0% or 10.0% at any threshold.
-- **The shipped default threshold is wrong for a big ledger.** At 0.40, tuned on the small demo ledger, the engine alerts on 94.8% of unlinked issues when the ledger holds thousands of fixed bugs. A threshold near 0.87 is what this data supports.
+- **The real engine, replayed without lookahead,** put the original bug in its top 5 alerts for **7.1%** of held-out repeats (top 1: 6.8%), and raised some alert on **4.2%** of unlinked issues.
+- **Against the baselines.** Tuned the same way, keyword overlap reaches 9.2% recall@5, but at 28.8% false alerts, 7 times the engine's rate; random gets 0.3%. Two points at different false-alert rates aren't comparable, so the fair test holds both to the same budget: with false alerts held to 30.0% or less (thresholds picked on the tuning half), Never Twice finds 19.6% at recall@5 and keyword overlap 10.8%: ahead, and the interval excludes zero (difference 8.8 points, 95% CI 7.8 to 9.8). Keyword overlap can't get its false alerts down to 5.0% or 10.0% at any threshold.
+- **One threshold doesn't fit every ledger.** A flat 0.40, tuned on the small demo ledger, alerted on 95.0% of unlinked issues once the ledger held thousands of fixed bugs. The engine now scales its threshold with ledger size (0.40 up to 100 entries, rising to 0.87 at 1,000); as shipped, it finds 8.3% of repeats at recall@5 with alerts on 8.9% of unlinked issues.
 
 These are modest numbers, and they're published as they came out. Most repeats are not caught. The engine was built for decisions and postmortems written to be found again; here it only gets a bug's one-line summary as the guardrail. Read the limits below before quoting anything.
 
@@ -78,15 +78,16 @@ Hyperledger, JFrog and Mindville close bugs as "Done", so they have no "Fixed" b
 - **Projects:** the 40 projects with the most fixed bugs among those with at least 20 same-project linked repeats, across 7 instances. Up to 200 repeats sampled per project (seeded), so no single project dominates.
 - **Negatives:** the same number of random issues from the same project with no links of any kind and never reopened, created after the project's first fix.
 - **Leakage guards:** Jira keys are stripped from the text the matcher sees, and the issue's links aren't passed in (they're the answer). Descriptions are cut at 8,000 characters.
-- **One threshold, tuned on half the projects.** Projects are split by a hash of their id: 20 for tuning, 20 held out. The engine's alert threshold (shipped default 0.4) is the only thing tuned: it maximises recall@5 minus false-alert rate on the tuning half. Every other engine setting is the shipped default. **All numbers below are from the held-out half.**
+- **One threshold, tuned on half the projects.** Projects are split by a hash of their id: 20 for tuning, 20 held out. The engine's alert threshold is the only thing tuned, as one flat value (the shipped engine scales it with ledger size, 0.40 up to 100 entries, rising to 0.87 at 1,000; its row below uses that rule): it maximises recall@5 minus false-alert rate on the tuning half. Every other engine setting is the shipped default. **All numbers below are from the held-out half.**
 - **Metrics:** recall@1 / recall@5: the original bug is the first / among the first five alerts the panel would show. False-alert rate: share of negatives with at least one alert. Intervals: 95% bootstrap resampling whole projects (2,000 resamples).
 
 **Held out: 20 projects, 3,117 repeats, 3,117 negatives, median ledger size 2,850 fixed bugs.**
 
 | Method | Threshold | Recall@1 | Recall@5 | False-alert rate |
 |---|---|---|---|---|
-| **Never Twice** (tuned) | 0.87 | 5.7% [4.5%, 7.1%] | 5.9% [4.6%, 7.4%] | 2.8% [1.9%, 3.8%] |
-| Never Twice (shipped default) | 0.40 | 18.1% [15.9%, 20.3%] | 33.6% [31.3%, 36.5%] | 94.8% [93.5%, 96.0%] |
+| **Never Twice** (tuned) | 0.87 | 6.8% [5.4%, 8.6%] | 7.1% [5.6%, 9.0%] | 4.2% [3.0%, 5.5%] |
+| Never Twice (shipped, scaled by ledger size) | 0.40–0.87 | 7.6% [6.0%, 9.7%] | 8.3% [6.6%, 10.5%] | 8.9% [6.9%, 11.1%] |
+| Never Twice (flat small-ledger threshold, before scaling) | 0.40 | 18.8% [16.8%, 21.0%] | 34.8% [32.8%, 37.4%] | 95.0% [93.6%, 96.1%] |
 | Keyword overlap (tuned) | 0.85 | 5.6% [4.9%, 6.5%] | 9.2% [7.6%, 11.4%] | 28.8% [21.3%, 36.2%] |
 | Random, 5 per issue | n/a | 0.1% [0.0%, 0.1%] | 0.3% [0.2%, 0.3%] | 100.0% [100.0%, 100.0%] |
 
@@ -98,9 +99,9 @@ Hyperledger, JFrog and Mindville close bugs as "Done", so they have no "Fixed" b
 
 | False-alert budget | Never Twice: threshold, recall@5, false alerts | Keyword overlap: threshold, recall@5, false alerts | Difference in recall@5 (points) |
 |---|---|---|---|
-| 5.0% | 0.86, 6.4% [5.2%, 7.9%], 3.8% | no threshold within budget | n/a |
-| 10.0% | 0.82, 8.4% [6.8%, 10.2%], 9.0% | no threshold within budget | n/a |
-| 30.0% | 0.72, 16.9% [14.9%, 19.4%], 27.7% | 0.81, 10.8% [9.1%, 13.1%], 30.9% | 6.1 [5.1, 7.1] |
+| 5.0% | 0.87, 7.1% [5.6%, 9.1%], 4.2% | no threshold within budget | n/a |
+| 10.0% | 0.82, 10.2% [8.5%, 12.2%], 10.8% | no threshold within budget | n/a |
+| 30.0% | 0.73, 19.6% [17.7%, 22.2%], 29.4% | 0.81, 10.8% [9.1%, 13.1%], 30.9% | 8.8 [7.8, 9.8] |
 
 ![Recall@5 against false alerts at every threshold](evidence/tradeoff.svg)
 
@@ -108,12 +109,12 @@ Hyperledger, JFrog and Mindville close bugs as "Done", so they have no "Fixed" b
 
 | Repeats | Cases | Recall@5 |
 |---|---|---|
-| linked as duplicate | 664 | 7.2% (95% CI 4.8%–9.6%) |
-| linked as relates | 2,042 | 5.9% (95% CI 4.6%–7.3%) |
+| linked as duplicate | 664 | 7.7% (95% CI 5.1%–10.4%) |
+| linked as relates | 2,042 | 7.5% (95% CI 5.9%–9.3%) |
 | linked as causes | 202 | 1.0% (95% CI 0.0%–2.2%) |
-| linked as regression | 231 | 6.5% (95% CI 2.0%–13.9%) |
-| never mention the original (nobody pointed back) | 2,396 | 4.6% (95% CI 3.3%–6.1%) |
-| same, keyword overlap (at its own 28.8% false-alert rate, against the engine's 2.8%) | 2,396 | 7.8% (95% CI 5.7%–10.0%) |
+| linked as regression | 231 | 7.4% (95% CI 2.2%–16.0%) |
+| never mention the original (nobody pointed back) | 2,396 | 5.8% (95% CI 4.1%–7.9%) |
+| same, keyword overlap (at its own 28.8% false-alert rate, against the engine's 4.2%) | 2,396 | 7.8% (95% CI 5.7%–10.0%) |
 
 The "never mention" row is the case that matters for the product: the person filing the issue didn't name the old bug, so if nothing flags it, nothing connects them.
 
@@ -163,7 +164,7 @@ The "never mention" row is the case that matters for the product: the person fil
 | Apache/WICKET | tune | 2,905 | 200 | 200 | 1,948 |
 </details>
 
-**Speed.** 12,320 checks, median 2.9 ms per check (p95 9.0 ms) on a laptop, with the whole ledger in memory. That is the engine alone, not a Forge invocation.
+**Speed.** 12,320 checks, median 2.4 ms per check (p95 7.6 ms) on a laptop, with the whole ledger in memory. That is the engine alone, not a Forge invocation.
 
 ## Limits, honestly
 
@@ -179,9 +180,9 @@ The "never mention" row is the case that matters for the product: the person fil
 ```bash
 bash scripts/evidence/pjd/download.sh      # 5.8 GB from Zenodo, resumable, md5-checked
 bash scripts/evidence/pjd/restore-all.sh   # Docker Mongo, one instance at a time, exports data/pjd/*.jsonl (~5 GB)
-npm run evidence                           # ~3 min with caches; --force recomputes everything
+npm run evidence                           # ~5 min with caches; --force recomputes everything
 ```
 
-CI doesn't download 5.8 GB. Instead [`test/backtest.test.ts`](../test/backtest.test.ts) re-scores a frozen sample of 300 held-out cases (150 repeats, 150 negatives, with the ledgers they were checked against) through the same code and fails if any alert, rank or score changes. On that sample: recall@1 10.7%, recall@5 11.3%, false alerts 2.0%. [`scripts/check-readme-numbers.mjs`](../scripts/check-readme-numbers.mjs) fails CI if a number in the README's evidence section isn't in `docs/evidence.json`.
+CI doesn't download 5.8 GB. Instead [`test/backtest.test.ts`](../test/backtest.test.ts) re-scores a frozen sample of 300 held-out cases (150 repeats, 150 negatives, with the ledgers they were checked against) through the same code and fails if any alert, rank or score changes. On that sample: recall@1 12.7%, recall@5 13.3%, false alerts 2.0%. [`scripts/check-readme-numbers.mjs`](../scripts/check-readme-numbers.mjs) fails CI if a number in the README's evidence section isn't in `docs/evidence.json`.
 
 Data: The Public Jira Dataset, Montgomery, Lüders, Maalej, MSR 2022, CC BY 4.0. The frozen sample in `test/fixtures/` is a trimmed extract under the same licence.

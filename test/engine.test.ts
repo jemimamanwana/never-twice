@@ -3,7 +3,9 @@ import { Bm25Index, buildIndex, termsOf } from '../src/engine/bm25';
 import { isAligned, judge, rulesOf } from '../src/engine/classify';
 import { checkWorkItem, distinctWords, formatDate, groupOf, sourceLabel } from '../src/engine/engine';
 import { MemoryKeyValue, ShardedIndexStore } from '../src/engine/indexStore';
-import { DEFAULT_SETTINGS, parseSettings } from '../src/engine/settings';
+import { DEFAULT_SETTINGS, LARGE_LEDGER, SMALL_LEDGER, alertThresholdFor, parseSettings } from '../src/engine/settings';
+import { workItemFromApi } from '../src/ingest/api';
+import { demoCases } from '../scripts/seed/eval';
 import { tokenize } from '../src/shared/text';
 import type { Precedent } from '../src/shared/types';
 import { EVAL_NOW, seedLedger, workItem } from './fixtures/engine';
@@ -166,6 +168,21 @@ describe('engine', () => {
     expect(hi.alerts).toBeLessThanOrEqual(lo.alerts);
   });
 
+  it('matches components whatever their case (Jira returns "Payments-Gateway", the ledger stores lowercase)', async () => {
+    const { deps } = await seedLedger();
+    const retry = workItem(demoCases.find((c) => c.id === 'demo-retry')!);
+    const shout = { ...retry, components: retry.components.map((c) => c.toUpperCase()) };
+    expect(retry.components.length).toBeGreaterThan(0);
+    const [a, b] = await Promise.all([checkWorkItem(retry, deps, DEFAULT_SETTINGS, EVAL_NOW), checkWorkItem(shout, deps, DEFAULT_SETTINGS, EVAL_NOW)]);
+    expect(b.map((m) => [m.precedent.id, m.score, m.signals.scope])).toEqual(a.map((m) => [m.precedent.id, m.score, m.signals.scope]));
+    expect(a.some((m) => m.reasons.some((r) => r.startsWith('Same component')))).toBe(true);
+  });
+
+  it('workItemFromApi lowercases component names like the ledger does', () => {
+    const item = workItemFromApi({ key: 'PAY-41', fields: { summary: 's', components: [{ name: 'Payments-Gateway' }] } });
+    expect(item.components).toEqual(['payments-gateway']);
+  });
+
   it('formats dates the way reasons show them', () => {
     expect(formatDate('2026-03-14T00:00:00.000Z')).toBe('14 Mar 2026');
     expect(formatDate('nope')).toBe('');
@@ -178,6 +195,36 @@ describe('settings', () => {
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(() => parseSettings({ minTextScore: 2 })).toThrow(/between 0 and 1/);
     expect(() => parseSettings({ maxAlerts: 'x' })).toThrow();
+  });
+});
+
+describe('alert threshold scales with ledger size', () => {
+  const t = (n: number) => alertThresholdFor(DEFAULT_SETTINGS, n);
+  it('uses the small-ledger threshold for the demo ledger and the large one for thousands of entries', () => {
+    expect(t(0)).toBe(DEFAULT_SETTINGS.alertThreshold);
+    expect(t(36)).toBe(DEFAULT_SETTINGS.alertThreshold);
+    expect(t(SMALL_LEDGER)).toBe(DEFAULT_SETTINGS.alertThreshold);
+    expect(t(LARGE_LEDGER)).toBeCloseTo(DEFAULT_SETTINGS.largeLedgerThreshold, 10);
+    expect(t(50_000)).toBeCloseTo(DEFAULT_SETTINGS.largeLedgerThreshold, 10);
+  });
+  it('rises steadily in between', () => {
+    const xs = [100, 150, 300, 600, 999, 1000].map(t);
+    xs.slice(1).forEach((x, i) => expect(x).toBeGreaterThan(xs[i]));
+    expect(t(316)).toBeCloseTo((DEFAULT_SETTINGS.alertThreshold + DEFAULT_SETTINGS.largeLedgerThreshold) / 2, 2);
+  });
+  it('never goes below the small-ledger threshold an admin set', () => {
+    expect(alertThresholdFor({ alertThreshold: 0.9, largeLedgerThreshold: 0.5 }, 5000)).toBe(0.9);
+  });
+  it('is applied by the engine from the index size', async () => {
+    const { deps } = await seedLedger();
+    const retry = workItem(demoCases.find((c) => c.id === 'demo-retry')!);
+    // The demo ledger is small, so the 0.40 threshold applies: INC-12 (0.82) and ADR-007 both alert.
+    const ms = await checkWorkItem(retry, deps, DEFAULT_SETTINGS, EVAL_NOW);
+    expect(ms.map((m) => m.precedent.docRef)).toEqual(expect.arrayContaining(['INC-12', 'ADR-007']));
+    // Pretend the same index belongs to a large ledger: only matches at 0.87 or above survive.
+    const big = { ...deps, loadIndex: async (ts: Set<string>) => { const i = await deps.loadIndex(ts); if (i) i.meta.N = 5000; return i; } };
+    const large = await checkWorkItem(retry, big, DEFAULT_SETTINGS, EVAL_NOW);
+    expect(large.every((m) => m.score >= DEFAULT_SETTINGS.largeLedgerThreshold)).toBe(true);
   });
 });
 

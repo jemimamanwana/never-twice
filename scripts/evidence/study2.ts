@@ -1,10 +1,11 @@
 // Study 2: would Never Twice have caught the repeats? Picks the projects, pulls their text (pass B),
 // replays each through the real engine (backtest.ts), tunes the one alert threshold on half the
 // projects and reports on the other half only, against two baselines, with project-level bootstrap CIs.
-import { join } from 'node:path';
-import { DEFAULT_SETTINGS } from '../../src/engine/settings';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { DEFAULT_SETTINGS, LARGE_LEDGER, SMALL_LEDGER, alertThresholdFor } from '../../src/engine/settings';
 import { runProject, keywordAlerts, keywordRank, rankAt, shownAt, type Case, type CaseResult, type GuardrailSource } from './backtest';
-import { CACHE, PJD, clusterBootstrap, has, jsonl, log, median, readJson, rng, sample, sha, writeJson, type CI } from './lib';
+import { CACHE, PJD, ROOT, clusterBootstrap, has, jsonl, log, median, readJson, rng, sample, sha, writeJson, type CI } from './lib';
 import { fixTime, type SourceScan } from './scan';
 
 export const STUDY2 = {
@@ -114,19 +115,40 @@ async function loadTexts(selected: Selected[]) {
   }
 }
 
+/**
+ * A hash of everything the replay runs: the product source (src/) and the backtest harness. Cached
+ * results from a different engine are stale, so changing the engine re-runs the replay on its own.
+ */
+function engineFingerprint() {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const f = join(dir, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.ts$/.test(e.name)) files.push(f);
+    }
+  };
+  walk(join(ROOT, 'src'));
+  files.push(join(__dirname, 'backtest.ts'));
+  // Line endings differ between checkouts (core.autocrlf); they don't change what runs.
+  return sha(files.sort().map((f) => `${relative(ROOT, f).replace(/\\/g, '/')}\n${readFileSync(f, 'utf8').replace(/\r\n/g, '\n')}`).join('\0')).slice(0, 16);
+}
+
 export async function runAll(selected: Selected[], force = false) {
   await loadTexts(selected);
+  const engine = engineFingerprint();
   const out = new Map<string, CaseResult[]>();
   for (const p of selected) {
     const rp = resultsPath(p.id);
-    if (!force && has(rp)) {
-      out.set(p.id, readJson<CaseResult[]>(rp));
+    const cached = !force && has(rp) ? readJson<{ engine?: string; rs?: CaseResult[] }>(rp) : null;
+    if (cached?.engine === engine && cached.rs) {
+      out.set(p.id, cached.rs);
       continue;
     }
     const inp = readJson<Inputs>(inputsPath(p.id));
     const t0 = Date.now();
     const rs = await runProject(p.project, inp.guardrails, inp.cases);
-    writeJson(rp, rs, false);
+    writeJson(rp, { engine, rs }, false);
     log(`study 2: ${p.id} (${p.half}) ${rs.length} cases, ${inp.guardrails.length} guardrails, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     out.set(p.id, rs);
   }
@@ -147,6 +169,11 @@ const engineAt = (t: number): Method => ({
   hit: (r, k) => (rankAt(r, t) <= k ? 1 : 0),
   alerts: (r) => (shownAt(r, t).length ? 1 : 0),
 });
+/** The engine as shipped: its threshold depends on the ledger the case was checked against (alertThresholdFor). */
+const engineShipped: Method = {
+  hit: (r, k) => (rankAt(r, alertThresholdFor(DEFAULT_SETTINGS, r.pool)) <= k ? 1 : 0),
+  alerts: (r) => (shownAt(r, alertThresholdFor(DEFAULT_SETTINGS, r.pool)).length ? 1 : 0),
+};
 const keywordAt = (t: number): Method => ({
   hit: (r, k) => (keywordRank(r, t) <= k ? 1 : 0),
   alerts: (r) => (keywordAlerts(r, t) ? 1 : 0),
@@ -227,7 +254,8 @@ export async function study2(scans: SourceScan[], force = false) {
   const kTune = tune(tuneGs, keywordAt);
   const engine = engineAt(eTune.threshold);
   const keyword = keywordAt(kTune.threshold);
-  const shipped = engineAt(DEFAULT_SETTINGS.alertThreshold);
+  const shipped = engineShipped;
+  const flatSmall = engineAt(DEFAULT_SETTINGS.alertThreshold);
 
   const testPos = testGs.flatMap((g) => g.rs.filter((r) => r.positive));
   const subset = (keep: (r: CaseResult) => boolean) =>
@@ -252,7 +280,9 @@ export async function study2(scans: SourceScan[], force = false) {
       negatives: testGs.reduce((a, g) => a + g.rs.filter((r) => !r.positive).length, 0),
       medianPool: median(testGs.flatMap((g) => g.rs.map((r) => r.pool))),
       engine: { threshold: eTune.threshold, ...withCIs(testGs, engine, 'engine') },
-      engineShippedDefault: { threshold: DEFAULT_SETTINGS.alertThreshold, ...withCIs(testGs, shipped, 'shipped') },
+      engineShippedDefault: { small: DEFAULT_SETTINGS.alertThreshold, large: DEFAULT_SETTINGS.largeLedgerThreshold, smallLedger: SMALL_LEDGER, largeLedger: LARGE_LEDGER, ...withCIs(testGs, shipped, 'shipped') },
+      // Before the threshold scaled with ledger size: the small-ledger threshold for every ledger.
+      engineFlatSmallThreshold: { threshold: DEFAULT_SETTINGS.alertThreshold, ...withCIs(testGs, flatSmall, 'flat-small') },
       keyword: { threshold: kTune.threshold, ...withCIs(testGs, keyword, 'keyword') },
       random: withCIs(testGs, random, 'random'),
       atAlertBudget: STUDY2.budgets.map((b) => atBudget(tuneGs, testGs, b)),

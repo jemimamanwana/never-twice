@@ -60,7 +60,8 @@ export function workItemFromApi(json: any): WorkItem {
     summary: f.summary ?? '',
     description: typeof f.description === 'string' ? f.description : plainText(f.description),
     labels: f.labels ?? [],
-    components: (f.components ?? []).map((c: any) => c.name),
+    // Lowercased like the ledger's scope.components, so the engine's scope signal can match them.
+    components: (f.components ?? []).map((c: any) => String(c.name).toLowerCase()),
     linkedIssueKeys: linked,
   };
 }
