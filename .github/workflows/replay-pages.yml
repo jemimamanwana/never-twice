@@ -1,0 +1,53 @@
+name: Replay on GitHub Pages
+
+# Publishes the public replay (static/hq/replay) after the axe checks pass.
+# Needs Settings → Pages → Source: GitHub Actions. On a private repository, Pages needs a paid plan.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            static/panel/package-lock.json
+            static/hq/package-lock.json
+      - run: |
+          npm ci
+          npm ci --prefix static/panel
+          npm ci --prefix static/hq
+          npx --prefix static/hq playwright install --with-deps chromium
+      - name: Axe on every screen before publishing
+        run: npm --prefix static/hq run test:replay
+      - name: Build
+        run: npm --prefix static/hq run build:replay
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: static/hq/replay-dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

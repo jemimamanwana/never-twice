@@ -1,0 +1,43 @@
+/* The replay shell only. The panel and HQ keep their own production styles. */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #172B4D; background: #F7F8F9; line-height: 1.45; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
+.top { background: #FFFFFF; border-bottom: 1px solid #DCDFE4; padding: 16px 24px 0; }
+.brand { margin: 0 0 8px; font-size: 18px; font-weight: 700; }
+.brand span { font-weight: 400; }
+.brand span { color: #44546F; font-size: 14px; margin-left: 8px; }
+.banner { background: #E9F2FF; border: 1px solid #85B8FF; border-radius: 4px; padding: 8px 12px; font-size: 14px; max-width: 980px; }
+nav { display: flex; gap: 4px; margin-top: 12px; flex-wrap: wrap; }
+nav button { background: none; border: none; border-bottom: 3px solid transparent; padding: 10px 12px; font: inherit; color: #44546F; cursor: pointer; min-height: 44px; }
+nav button[aria-current="page"] { color: #0C66E4; border-bottom-color: #0C66E4; font-weight: 600; }
+nav button:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #388BFF; outline-offset: 2px; }
+.link-note { padding: 0 24px; font-size: 13px; color: #44546F; min-height: 8px; }
+.link-note:not(:empty) { padding: 8px 24px; background: #FFF7D6; }
+.view { padding: 16px 24px 24px; }
+.split { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(320px, 420px); gap: 24px; align-items: start; max-width: 1100px; }
+@media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+.issue, .diff { background: #FFFFFF; border: 1px solid #DCDFE4; border-radius: 8px; padding: 16px 20px; }
+.diff { max-width: 980px; }
+h2 { font-size: 18px; margin: 0 0 12px; }
+h3 { font-size: 15px; margin: 0 0 6px; }
+fieldset { border: none; padding: 0; margin: 0 0 12px; }
+legend { font-weight: 600; margin-bottom: 6px; }
+.choice { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+.choice input { margin-top: 4px; }
+.field { display: grid; gap: 4px; font-weight: 600; margin: 10px 0; }
+.field input, .field textarea, .field select { font: inherit; font-weight: 400; padding: 8px; border: 1px solid #8590A2; border-radius: 4px; background: #FFFFFF; color: #172B4D; }
+.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.primary { background: #0C66E4; color: #FFFFFF; border: none; border-radius: 4px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; min-height: 40px; }
+.primary:disabled { opacity: 0.6; cursor: wait; }
+.hint { color: #44546F; font-size: 13px; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.presets button { background: #F1F2F4; color: #172B4D; border: 1px solid #DCDFE4; border-radius: 4px; padding: 8px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.jira-side { background: #FFFFFF; border: 1px solid #DCDFE4; border-radius: 8px; padding: 12px; }
+.side-title { font-size: 14px; color: #44546F; margin: 0 0 8px; font-weight: 600; }
+.result { margin-top: 16px; border-radius: 6px; padding: 12px 16px; }
+.result ul { margin: 0; padding-left: 18px; }
+.result li { margin: 4px 0; }
+.blocked { background: #FFECEB; border: 1px solid #F87168; }
+.passed { background: #DCFFF1; border: 1px solid #4BCE97; }
+.foot { padding: 0 24px 24px; color: #44546F; font-size: 13px; }

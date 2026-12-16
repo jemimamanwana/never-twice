@@ -154,3 +154,6 @@ export function runCheckers(files: FileDiff[], opts: CheckOptions = {}): Finding
 }
 
 export type { Hunk };
+
+/** Default protected code paths: a change to ledger code needs an approver (reconciliation breaks). */
+export const DEFAULT_PROTECTED_PATHS: ProtectedPath[] = [{ glob: '**/ledger/**', reason: 'Ledger and balances code' }];

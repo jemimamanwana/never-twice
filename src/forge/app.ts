@@ -8,7 +8,7 @@ import { workItemFromApi } from '../ingest/api';
 import { mergeGuardrails } from '../ingest/guardrail';
 import { DEFAULT_SCOPE, issueInScope, parseScope, type IngestScope } from '../ingest/scope';
 import { parseApprovers, type Approver } from '../signoff/policy';
-import type { ProtectedPath } from '../code/checkers';
+import { DEFAULT_PROTECTED_PATHS, type ProtectedPath } from '../code/checkers';
 import { newEvent, precedentIdsOf } from '../activity/log';
 import { logActivity } from './activity';
 import type { Guardrail, Precedent } from '../shared/types';
@@ -23,8 +23,7 @@ const SCOPE_KEY = 'ingest-scope';
 const APPROVERS_KEY = 'approvers';
 const CODE_RULES_KEY = 'code-rules';
 
-/** Default protected code paths: a change to ledger code needs an approver (reconciliation breaks). */
-export const DEFAULT_PROTECTED_PATHS: ProtectedPath[] = [{ glob: '**/ledger/**', reason: 'Ledger and balances code' }];
+export { DEFAULT_PROTECTED_PATHS };
 
 export function parseProtectedPaths(input: unknown): ProtectedPath[] {
   const raw = typeof input === 'string' ? input.split(/[\n,]/) : Array.isArray(input) ? input.map((x: any) => (typeof x === 'string' ? x : x?.glob)) : null;

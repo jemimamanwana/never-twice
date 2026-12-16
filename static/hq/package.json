@@ -4,7 +4,10 @@
   "version": "0.1.0",
   "scripts": {
     "build": "vite build",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "build:replay": "vite build -c vite.replay.config.ts",
+    "test:replay": "playwright test",
+    "type-check:replay": "tsc --noEmit -p replay/tsconfig.json"
   },
   "dependencies": {
     "@atlaskit/button": "^25.8.6",
@@ -20,6 +23,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
