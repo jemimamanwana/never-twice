@@ -72,9 +72,20 @@ export function analyse(item: WorkItem) {
   return { text, terms: new Set(surface.keys()), surface, features, refs };
 }
 
-/** A precedent recorded from this very issue (or overriding an alert on it) must not alert on it. */
-const isOwn = (p: Precedent, key?: string) =>
-  !!key && (p.relatedIssueKeys.includes(key) || [`jira:${key}`, `manual:${key}`].includes(sourceKeyOf(p)));
+/** The incident a work item is the record of: "INC-12: Duplicate card charges" is INC-12. */
+export const ownIncidentOf = (item: Pick<WorkItem, 'summary'>) => item.summary.match(/^\s*(INC-\d+)\b/i)?.[1]?.toUpperCase();
+
+/**
+ * A precedent recorded from this very issue (or overriding an alert on it) must not alert on it. Nor
+ * may an incident's own record alert against that incident, from any source: the postmortem, the
+ * incident issue, or a copy of either (e.g. the demo company's).
+ */
+const isOwn = (p: Precedent, item: Pick<WorkItem, 'key' | 'summary'>) => {
+  const key = item.key;
+  if (key && (p.relatedIssueKeys.includes(key) || [`jira:${key}`, `manual:${key}`].includes(sourceKeyOf(p)))) return true;
+  const own = ownIncidentOf(item);
+  return !!own && (p.guardrail?.incident?.toUpperCase() === own || p.docRef?.toUpperCase() === own);
+};
 
 function scopeSignal(p: Precedent, item: WorkItem): { value: number; reason?: string } {
   // Ledger components are stored lowercased; compare the same way whatever the caller passed.
@@ -174,7 +185,7 @@ function verdictOf(p: Precedent, type: AlertType, v: ReturnType<typeof judge>) {
 
 /** Scores one candidate; returns null when it doesn't clear the gates. */
 function evaluate(p: Precedent, hit: { raw: number; matched: string[] }, idx: Bm25Index, a: ReturnType<typeof analyse>, item: WorkItem, s: EngineSettings, threshold: number, now: Date): Match | null {
-  if (p.status !== 'active' || isOwn(p, item.key)) return null;
+  if (p.status !== 'active' || isOwn(p, item)) return null;
   const self = idx.selfScore(p.id, termsOf(p));
   const verdict = judge(p, a.text, a.terms);
   // A conflict is about the clause that rules something out ("Never use floats for money"), so a

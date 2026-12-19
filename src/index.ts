@@ -6,7 +6,7 @@ import Resolver, { type Request } from '@forge/resolver';
 import { alertId, overrideAlert, recordSignoffRequest, setState } from './alerts/service';
 import { refOf } from './engine/engine';
 import { panelView } from './panel/view';
-import { alertGuardrail, alertStore, checkIssue, ledgerStore, loadApprovers, loadProtectedPaths, loadScope, loadSettings, makeEngineDeps, rebuildIndex, saveApprovers, saveProtectedPaths, saveScope, saveSettings, withIndexing } from './forge/app';
+import { adrSpaceFor, alertGuardrail, alertStore, checkIssue, ledgerStore, loadApprovers, loadProtectedPaths, loadScope, loadSettings, makeEngineDeps, rebuildIndex, saveApprovers, saveProtectedPaths, saveScope, saveSettings, withIndexing } from './forge/app';
 import { docOf, guardrailsFromLedger } from './code/export';
 import { issueAsUser, userVisibility } from './forge/asUser';
 import { twgFor } from './forge/twg';
@@ -33,7 +33,8 @@ import type { Guardrail } from './shared/types';
 import type { Precedent } from './shared/types';
 import { clearDemo, DEMO_SIZE, DemoError, freshState, loadDemo, parseTarget, preflight } from './demo/load';
 import { forgeDemoClient, loadDemoState, saveDemoState } from './forge/demo';
-import { demoResetEnabled, loadResetStatus, runDemoReset, saveResetStatus } from './forge/reset';
+import { deleteGeneratedPages, demoResetEnabled, loadResetStatus, runDemoReset, saveResetStatus } from './forge/reset';
+import { demoScopeOf, planDemoClear } from './demo/scope';
 
 const RESCAN_QUEUE = 'rescan-queue';
 const STATUS_KEY = 'rescan:status';
@@ -136,6 +137,18 @@ async function runDemo(job: 'load' | 'clear') {
       await saveScope({ projectKeys: [...new Set([...scope.projectKeys, s.projectKey])], spaceKeys: [...new Set([...scope.spaceKeys, s.spaceKey])] });
       await runRescan('manual');
     } else {
+      // Decisions made on demo work items go with the demo, with their ADR pages; anything real they
+      // retired (before demo isolation existed) is active again.
+      const plan = planDemoClear(await ledgerStore().listAll(), demoScopeOf(s));
+      await deleteGeneratedPages(plan.pages);
+      for (const p of plan.remove) {
+        await ledgerStore().delete(p.id);
+        for (const k of new Set([...p.relatedIssueKeys, sourceKeyOf(p).replace(/^manual:/, '')])) {
+          for (const a of await alertStore().listByIssue(k)) await alertStore().delete(a.id);
+        }
+      }
+      for (const p of plan.restore) await ledgerStore().put(p);
+      if (plan.remove.length) console.log(`demo clear: ${plan.remove.length} demo decisions removed, ${plan.restore.length} real precedents restored, ${plan.pages.length} ADR pages`);
       const removed = await clearDemo(forgeDemoClient(), s, saveDemoState);
       const ledger = ledgerStore();
       for (const key of removed) {
@@ -323,7 +336,7 @@ resolver.define('overrideAlert', async (req) => {
     // The decision is saved; the ADR page is a bonus that must not fail the override.
     return publishAdr(
       { decision: r.decision, superseded: [r.superseded], issue: { key, url: `${site}/browse/${key}`, summary: issue.fields?.summary ?? '' }, deciderName: displayName },
-      { ledger, writer: adrWriterAsUser(site), known: () => ledgerStore().listAll() },
+      { ledger, writer: adrWriterAsUser(site), known: () => ledgerStore().listAll(), spaceKey: await adrSpaceFor(key) },
     );
   });
   await logActivity(newEvent({
