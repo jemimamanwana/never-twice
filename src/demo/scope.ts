@@ -5,6 +5,7 @@
 // Platform-free.
 import { sourceKeyOf } from '../ledger/store';
 import type { Precedent } from '../shared/types';
+import type { StoredAlert } from '../alerts/service';
 import type { DemoState } from './load';
 import { pageIdOf } from './reset';
 
@@ -70,4 +71,14 @@ export function planDemoClear(all: Precedent[], d: DemoScope | null, now = new D
     restore: [...restore.values()].filter((p) => !keptSupersede.has(p.id)).map((p) => ({ ...p, status: 'active' as const, updatedAt: now })),
     pages: [...new Set(remove.map((p) => pageIdOf(p.source.url)).filter((x): x is string => !!x))],
   };
+}
+
+/**
+ * Alerts that cite a removed decision, as lead or supporting evidence, on any work item. On the dev
+ * site an override on KPDEMO-41 put a third card on the real PAY-41; those cards go with the decision,
+ * whatever their state, and the work items are checked again.
+ */
+export function alertsCiting(alerts: StoredAlert[], removed: Precedent[]): StoredAlert[] {
+  const ids = new Set(removed.map((p) => p.id));
+  return alerts.filter((a) => ids.has(a.precedentId) || (a.supporting ?? []).some((x) => ids.has(x.precedentId)));
 }
