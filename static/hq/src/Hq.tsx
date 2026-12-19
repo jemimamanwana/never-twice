@@ -10,6 +10,7 @@ import Tabs, { Tab, TabList, TabPanel } from '@atlaskit/tabs';
 import Textfield from '@atlaskit/textfield';
 import { token } from '@atlaskit/tokens';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLive } from './live';
 
 type AlertType = 'conflict' | 'repeat-incident' | 'related';
 type HqData = {
@@ -187,6 +188,7 @@ function GuardrailsTab({ onPack }: { onPack: (ref: string) => void }) {
     }
   }, []);
   useEffect(() => void load(), [load]);
+  useLive(load);
 
   const opts = useMemo(() => {
     const uniq = (xs: string[]) => [...new Set(xs)].sort().map((v) => ({ label: v, value: v }));
@@ -278,6 +280,7 @@ function ActivityTab() {
     }
   }, []);
   useEffect(() => void load(), [load]);
+  useLive(load);
   if (error) return <Failed text={error} retry={load} />;
   if (!rows) return <Loading label="Loading activity" />;
   if (!rows.length) {
@@ -418,6 +421,7 @@ export function Hq() {
     }
   }, []);
   useEffect(() => void load(), [load]);
+  useLive(load);
 
   // Deep links from the agent: .../evidence?ref=ADR-007 opens the Evidence tab with that guardrail picked.
   useEffect(() => {

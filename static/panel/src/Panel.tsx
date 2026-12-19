@@ -1,6 +1,7 @@
 import { invoke, router } from '@forge/bridge';
 import { panel as say } from '../../../src/shared/copy';
 import { useCallback, useEffect, useState } from 'react';
+import { useLive } from './live';
 
 type AlertType = 'conflict' | 'repeat-incident' | 'related';
 type AlertState = 'open' | 'acknowledged' | 'overridden' | 'dismissed';
@@ -34,6 +35,8 @@ type PanelData = {
   issueKey: string; checkedAt: string; alerts: PanelAlert[]; adr?: { ref: string; url: string } | { error: string };
   viewer?: { approverRole?: string }; approverRoles?: string[];
   outOfScope?: { project: string };
+  /** Matches this work item's Realtime pings. */
+  liveKey?: string;
 };
 type Authority = { role?: string; roles: string[] };
 const MIN_REASON = 10;
@@ -298,6 +301,8 @@ export function Panel() {
     }
   }, []);
   useEffect(() => void load(), [load]);
+  // Someone else acted on this work item (or a trigger re-checked it): refresh in place.
+  useLive(() => { if (!busy) void load(); }, data?.liveKey);
 
   const act = async (fn: string, payload: Record<string, unknown>) => {
     setBusy(`${fn === 'overrideAlert' ? 'override' : fn}:${payload.group}`);

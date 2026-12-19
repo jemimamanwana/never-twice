@@ -1,6 +1,7 @@
 // Activity log on plain KVS keys, one key per event: act:<ISO time>:<suffix>. Keys sort by time, and a
 // range read only queries the months it covers (beginsWith is the only KVS key filter; 20 per page).
 import { kvs, WhereConditions } from '@forge/kvs';
+import { announce } from './writeback';
 import { monthPrefixes, type ActivityEvent, type ActivityStore } from '../activity/log';
 
 const PREFIX = 'act:';
@@ -36,4 +37,6 @@ export async function logActivity(e: ActivityEvent) {
   } catch (err) {
     console.error('activity log write failed', err);
   }
+  // Sign-offs, overrides and gate blocks change what HQ and the Incident Desk show.
+  if (e.type !== 'alert-raised') await announce(e.issueKey);
 }

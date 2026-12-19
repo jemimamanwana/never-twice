@@ -54,6 +54,35 @@ export const signoffAsk = (ref: string, issueKey: string, verdict?: string) =>
   `: please review ${ref} on ${issueKey}.${verdict ? ` ${verdict}` : ''} ` +
   'Open the Never Twice panel on this work item to acknowledge it with a reason or override it with a new decision.';
 
+// ---------- the comment Never Twice posts when a guardrail fires ----------
+
+export const guardrailComment = {
+  repeat: (incident: string, detail: string, lesson: string) =>
+    `${PRODUCT}: this would repeat ${incident}${detail ? ` (${detail})` : ''}. The lesson: ${lesson}`,
+  conflict: (ref: string, decided: string, statement: string) =>
+    `${PRODUCT}: this goes against ${ref}${decided ? `, decided ${decided}` : ''}. The decision: ${statement}`,
+  next: (roles: string[]) =>
+    roles.length
+      ? `Sign-off needed from ${roles.length === 1 ? roles[0] : `${roles.slice(0, -1).join(', ')} or ${roles[roles.length - 1]}`}, or change the work so it no longer matches.`
+      : 'Acknowledge it with a reason in the Never Twice panel, or change the work so it no longer matches.',
+  /** Ends every comment we post. The Jira extractor skips comments carrying it. */
+  marker: 'Posted by Never Twice. It won’t post again for these guardrails on this work item.',
+} as const;
+
+// ---------- the Incident Desk (Jira dashboard gadget) ----------
+
+export const desk = {
+  title: 'The Incident Desk',
+  openRepeats: 'Open repeat-incident alerts',
+  caughtThisWeek: 'Guardrails that caught something this week',
+  pendingSignoffs: 'Waiting for sign-off',
+  daysSince: 'Days since a repeat-incident risk went ahead',
+  daysSinceNote: (ref: string, key: string) => `Last: ${key}, on ${ref}, acknowledged or overridden with a reason.`,
+  daysSinceNone: 'No repeat-incident risk has gone ahead since Never Twice started watching.',
+  none: 'None.',
+  loadError: 'Couldn’t load the desk.',
+} as const;
+
 // ---------- the Jira gate ----------
 
 export const gateHowTo =

@@ -8,7 +8,7 @@ import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.fn();
-vi.mock('@forge/bridge', () => ({ invoke: (...a: unknown[]) => invoke(...a), router: { open: vi.fn() }, view: { theme: { enable: async () => {} } } }));
+vi.mock('@forge/bridge', () => ({ invoke: (...a: unknown[]) => invoke(...a), router: { open: vi.fn() }, view: { theme: { enable: async () => {} } }, realtime: { subscribeGlobal: async () => ({ unsubscribe: async () => {} }) } }));
 
 import { Panel } from '../src/Panel';
 
