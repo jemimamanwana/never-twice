@@ -34,7 +34,7 @@ import type { Precedent } from './shared/types';
 import { clearDemo, DEMO_SIZE, DemoError, freshState, loadDemo, parseTarget, preflight } from './demo/load';
 import { forgeDemoClient, loadDemoState, saveDemoState } from './forge/demo';
 import { deleteGeneratedPages, demoResetEnabled, loadResetStatus, runDemoReset, saveResetStatus } from './forge/reset';
-import { demoScopeOf, planDemoClear } from './demo/scope';
+import { alertsCiting, demoScopeOf, planDemoClear } from './demo/scope';
 
 const RESCAN_QUEUE = 'rescan-queue';
 const STATUS_KEY = 'rescan:status';
@@ -141,21 +141,24 @@ async function runDemo(job: 'load' | 'clear') {
       // retired (before demo isolation existed) is active again.
       const plan = planDemoClear(await ledgerStore().listAll(), demoScopeOf(s));
       await deleteGeneratedPages(plan.pages);
-      for (const p of plan.remove) {
-        await ledgerStore().delete(p.id);
-        for (const k of new Set([...p.relatedIssueKeys, sourceKeyOf(p).replace(/^manual:/, '')])) {
-          for (const a of await alertStore().listByIssue(k)) await alertStore().delete(a.id);
-        }
-      }
+      const citing = alertsCiting(plan.remove.length ? await new KvsAlertStore().listAll() : [], plan.remove);
+      for (const a of citing) await alertStore().delete(a.id);
+      const recheck = new Set(citing.map((a) => a.issueKey));
+      for (const p of plan.remove) await ledgerStore().delete(p.id);
       for (const p of plan.restore) await ledgerStore().put(p);
       if (plan.remove.length) console.log(`demo clear: ${plan.remove.length} demo decisions removed, ${plan.restore.length} real precedents restored, ${plan.pages.length} ADR pages`);
       const removed = await clearDemo(forgeDemoClient(), s, saveDemoState);
       const ledger = ledgerStore();
       for (const key of removed) {
         for (const p of await ledger.listBySource(key)) await ledger.delete(p.id);
-        if (key.startsWith('jira:')) for (const a of await alertStore().listByIssue(key.slice(5))) await alertStore().delete(a.id);
+        if (key.startsWith('jira:')) {
+          for (const a of await alertStore().listByIssue(key.slice(5))) await alertStore().delete(a.id);
+          recheck.delete(key.slice(5));
+        }
       }
       await rebuildIndex();
+      // Real work items that showed a demo decision are checked again against the real ledger.
+      for (const key of recheck) await checkIssue(key).catch((e) => console.error(`demo clear: recheck ${key} failed`, e));
     }
     console.log(`demo ${job} ${s.projectKey}/${s.spaceKey} done`, `ms=${Date.now() - t0}`);
   } catch (e) {

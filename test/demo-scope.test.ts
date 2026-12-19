@@ -6,7 +6,7 @@
 import { overrideAlert, MemoryAlertStore, type StoredAlert } from '../src/alerts/service';
 import { linkToPage, placeAdr } from '../src/adr/page';
 import { ACTIVITY_EPOCH, monthPrefixes } from '../src/activity/log';
-import { planDemoClear, demoScopeOf, isDemoIssue, isDemoPrecedent, sameSide } from '../src/demo/scope';
+import { alertsCiting, planDemoClear, demoScopeOf, isDemoIssue, isDemoPrecedent, sameSide } from '../src/demo/scope';
 import { planRestore } from '../src/demo/reset';
 import type { DemoState } from '../src/demo/load';
 import { checkWorkItem, ownIncidentOf, type EngineDeps, type WorkItem } from '../src/engine/engine';
@@ -22,6 +22,7 @@ import { demoCases } from '../scripts/seed/eval';
 import { EVAL_NOW, workItem } from './fixtures/engine';
 import { allSeedIssues, seedPages } from './fixtures/seed';
 
+const SITE_STATEMENT = 'Payment retries are permitted only through the server using a persistent idempotency key. Client-side automatic retries remain prohibited.';
 const demoKey = (k: string) => k.replace(/^PAY-/, 'KPDEMO-');
 const demoPageId = (id: string) => `9${id}`;
 
@@ -53,7 +54,14 @@ async function twoCompanies() {
       return p && sameSide(d, issueKey, p) ? p : undefined;
     },
   });
-  return { ledger, state, d, depsFor };
+  /** As the app ran before the fix: one ledger for both companies. */
+  const unsealed: EngineDeps = { loadIndex: (t) => index.loadFor(t), getPrecedent: (id) => ledger.get(id) };
+  /** Writes through the index, as overrides do in production. */
+  const write = async (ps: Precedent[]) => {
+    for (const p of ps) await indexing.put(p);
+    await index.apply(indexing.takeChanges());
+  };
+  return { ledger, state, d, depsFor, unsealed, write };
 }
 
 const retry = (key: string, projectKey: string): WorkItem => ({ ...workItem(demoCases.find((c) => c.id === 'demo-retry')! as any), key, projectKey });
@@ -115,10 +123,12 @@ describe('Clear demo and the demo reset undo demo-made decisions', () => {
     const alerts = new MemoryAlertStore();
     const a: StoredAlert = { id: 'KPDEMO-41#INC-12', issueKey: 'KPDEMO-41', precedentId: real.id, type: 'repeat-incident', score: 0.9, reasons: [], state: 'open', createdAt: '', updatedAt: '' };
     await alerts.put(a);
-    const r = await overrideAlert({ alerts, ledger: t.ledger }, { key: 'KPDEMO-41', url: 'u', summary: 's', projectKey: 'KPDEMO', components: [] }, a.id,
-      { statement: 'Gateway retries reuse the idempotency key.', rationale: 'Controlled demo approval with a reason.' }, { accountId: 'acc-approver' });
-    await t.ledger.put(linkToPage(r.decision, 'ADR-016', { url: 'https://x.atlassian.net/wiki/spaces/KPENG/pages/5668884/ADR-016', title: 'ADR-016' }, r.decision.updatedAt));
-    return { ...t, real, decision: r.decision };
+    // Word for word as ADR-016 reads on the site.
+    const r = await overrideAlert({ alerts, ledger: t.ledger }, { key: 'KPDEMO-41', url: 'u', summary: 'Add automatic retry for failed card payments on timeout', projectKey: 'KPDEMO', components: [] }, a.id,
+      { statement: SITE_STATEMENT, rationale: 'Controlled demo approval to verify the governance and audit workflow. Idempotency controls must prevent duplicate customer charges.' }, { accountId: 'acc-approver' });
+    const adr16 = linkToPage(r.decision, 'ADR-016', { url: 'https://x.atlassian.net/wiki/spaces/KPENG/pages/5668884/ADR-016', title: 'ADR-016' }, r.decision.updatedAt);
+    await t.write([adr16, (await t.ledger.get(real.id))!]);
+    return { ...t, real, decision: adr16 };
   }
 
   it('Clear demo removes the decision made on KPDEMO-41 and its ADR page, and makes the real INC-12 active again', async () => {
@@ -128,6 +138,53 @@ describe('Clear demo and the demo reset undo demo-made decisions', () => {
     expect(plan.remove.map((p) => p.id)).toEqual([decision.id]);
     expect(plan.restore.map((p) => [p.id, p.status])).toEqual([[real.id, 'active']]);
     expect(plan.pages).toEqual(['5668884']);
+  });
+
+  // As reported: "PAY-41 now shows 3 guardrails (1 repeat + 2 conflicts) instead of 2".
+
+  it('reproduces the leak: unsealed, the demo-made ADR-016 is a third card on PAY-41', async () => {
+    const r = await leaked();
+    const before = await checkWorkItem(retry('PAY-41', 'PAY'), r.unsealed, DEFAULT_SETTINGS, EVAL_NOW);
+    expect(before.map((m) => [m.type, m.precedent.docRef, sourceKeyOf(m.precedent)])).toEqual([
+      ['repeat-incident', 'INC-12', 'jira:KPDEMO-1'], // the demo copy led the real PAY-41's card
+      ['conflict', 'ADR-007', 'confluence:1000'],
+      ['conflict', 'ADR-016', 'manual:KPDEMO-41'],
+    ]);
+  });
+
+  it('sealed, PAY-41 shows exactly INC-12 + ADR-007 even while ADR-016 is still in the ledger', async () => {
+    const r = await leaked();
+    const ms = await checkWorkItem(retry('PAY-41', 'PAY'), r.depsFor('PAY-41'), DEFAULT_SETTINGS, EVAL_NOW);
+    expect(ms.map((m) => [m.type, m.precedent.docRef])).toEqual([['repeat-incident', 'INC-12'], ['conflict', 'ADR-007']]);
+  });
+
+  it('Clear demo deletes every card citing ADR-016, on any work item and in any state', async () => {
+    const { decision } = await leaked();
+    const card = (id: string, issueKey: string, precedentId: string, state: StoredAlert['state'], supporting?: string): StoredAlert => ({
+      id, issueKey, precedentId, type: 'conflict', score: 0.5, reasons: [], state, createdAt: '', updatedAt: '',
+      ...(supporting ? { supporting: [{ precedentId: supporting, type: 'conflict' as const, reasons: [] }] } : {}),
+    });
+    const alerts = [
+      card('PAY-41#ADR-016', 'PAY-41', decision.id, 'acknowledged'),
+      card('PAY-41#ADR-007', 'PAY-41', 'p-adr7', 'open'),
+      card('PAY-41#INC-12', 'PAY-41', 'p-inc12', 'open', 'p-inc12-thread'),
+      card('PAY-9#X', 'PAY-9', 'p-x', 'open', decision.id),
+    ];
+    expect(alertsCiting(alerts, [decision]).map((a) => a.id)).toEqual(['PAY-41#ADR-016', 'PAY-9#X']);
+    expect(alertsCiting(alerts, [])).toEqual([]);
+  });
+
+  it('the reset leaves PAY-41 with exactly INC-12 + ADR-007: it removes ADR-016 and the re-check finds the two', async () => {
+    const r = await leaked();
+    const plan = planRestore([...r.ledger.items.values()]);
+    expect(plan.remove.map((p) => p.docRef)).toEqual(['ADR-016']);
+    for (const p of plan.remove) await r.ledger.delete(p.id);
+    await r.write(plan.restore);
+    const ms = await checkWorkItem(retry('PAY-41', 'PAY'), r.unsealed, DEFAULT_SETTINGS, EVAL_NOW);
+    expect(ms.map((m) => [m.type, m.precedent.docRef])).toEqual([['repeat-incident', 'INC-12'], ['conflict', 'ADR-007']]);
+    // and with the demo sealed off (or cleared, as the reset does next), both cards are the real ones
+    const sealed = await checkWorkItem(retry('PAY-41', 'PAY'), r.depsFor('PAY-41'), DEFAULT_SETTINGS, EVAL_NOW);
+    expect(sealed.map((m) => sourceKeyOf(m.precedent))).toEqual(['jira:PAY-1', 'confluence:1000']);
   });
 
   it('Clear demo never touches real decisions', async () => {
