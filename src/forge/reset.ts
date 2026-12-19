@@ -32,6 +32,18 @@ async function deleteOurComments(key: string) {
   return n;
 }
 
+/** Deletes ADR pages Never Twice generated, and only those: their body carries the generated-page marker. */
+export async function deleteGeneratedPages(ids: string[]) {
+  let n = 0;
+  for (const id of ids) {
+    const page = await forgeClient().getPage(id);
+    if (!page || !isGeneratedPage(JSON.stringify(page.body ?? ''))) continue;
+    await forgeDemoClient().deletePage(id);
+    n++;
+  }
+  return n;
+}
+
 /** Back to a "To Do" status, if the workflow has a transition there. The gate only guards In Progress and Done. */
 async function backToDo(key: string) {
   const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/transitions`, { headers: { Accept: 'application/json' } });
@@ -50,15 +62,7 @@ export async function runDemoReset(): Promise<NonNullable<ResetStatus['summary']
   const ledger = ledgerStore();
   const plan = planRestore(await ledger.listAll());
 
-  let pagesDeleted = 0;
-  const client = forgeDemoClient();
-  for (const id of plan.pages) {
-    // Only pages Never Twice generated: their body carries the generated-page marker.
-    const page = await forgeClient().getPage(id);
-    if (!page || !isGeneratedPage(JSON.stringify(page.body ?? ''))) continue;
-    await client.deletePage(id);
-    pagesDeleted++;
-  }
+  const pagesDeleted = await deleteGeneratedPages(plan.pages);
   for (const p of plan.remove) await ledger.delete(p.id);
   for (const p of plan.restore) await ledger.put(p);
   await rebuildIndex();

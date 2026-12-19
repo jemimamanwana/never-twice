@@ -2,7 +2,7 @@
 // range read only queries the months it covers (beginsWith is the only KVS key filter; 20 per page).
 import { kvs, WhereConditions } from '@forge/kvs';
 import { announce } from './writeback';
-import { monthPrefixes, type ActivityEvent, type ActivityStore } from '../activity/log';
+import { ACTIVITY_EPOCH, monthPrefixes, type ActivityEvent, type ActivityStore } from '../activity/log';
 
 const PREFIX = 'act:';
 const MAX_EVENTS = 5000; // a ceiling for one read; at hackathon scale the log is far smaller
@@ -12,7 +12,7 @@ export class KvsActivityStore implements ActivityStore {
     await kvs.set(`${PREFIX}${e.id}`, e);
   }
 
-  async list(from = '2000-01-01T00:00:00.000Z', to = new Date().toISOString()) {
+  async list(from = ACTIVITY_EPOCH, to = new Date().toISOString()) {
     const out: ActivityEvent[] = [];
     for (const prefix of monthPrefixes(from, to, PREFIX)) {
       let cursor: string | undefined;

@@ -87,15 +87,23 @@ export function withHistory(events: ActivityEvent[], alerts: StoredAlert[]): Act
 }
 
 /** Months covered by a range, as key prefixes ("act:2026-12"), so a range read skips other months. */
+/** Before the first event Never Twice could have logged. Reads with no start begin here. */
+export const ACTIVITY_EPOCH = '2026-11-01T00:00:00.000Z';
+const MAX_MONTHS = 240;
+
+/**
+ * Month key prefixes from `from` to `to`, inclusive. A range longer than 20 years keeps the most recent
+ * months: dropping the newest ones (as an earlier version did, from a year-2000 default start) hid
+ * every event logged after 2019, which only events with no rebuild from the alert store (gate blocks)
+ * made visible.
+ */
 export function monthPrefixes(from: string, to: string, prefix = 'act:'): string[] {
   const out: string[] = [];
   const d = new Date(`${from.slice(0, 7)}-01T00:00:00.000Z`);
   const end = to.slice(0, 7);
-  for (let i = 0; i < 240; i++) {
-    const m = d.toISOString().slice(0, 7);
-    if (m > end) break;
-    out.push(`${prefix}${m}`);
+  while (d.toISOString().slice(0, 7) <= end) {
+    out.push(`${prefix}${d.toISOString().slice(0, 7)}`);
     d.setUTCMonth(d.getUTCMonth() + 1);
   }
-  return out;
+  return out.slice(-MAX_MONTHS);
 }

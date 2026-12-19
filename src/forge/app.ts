@@ -21,6 +21,8 @@ import { formatDate, refOf } from '../engine/engine';
 import { repeatRisk } from '../writeback/risk';
 import { COMMENTED, guardrailCommentBody, type CommentItem } from '../writeback/comment';
 import { announce, notYetCommented, postGuardrailComment, setRepeatRisk } from './writeback';
+import { demoScopeOf, isDemoIssue, sameSide } from '../demo/scope';
+import { loadDemoState } from './demo';
 
 const SETTINGS_KEY = 'settings';
 const SCOPE_KEY = 'ingest-scope';
@@ -139,6 +141,26 @@ export function makeEngineDeps(): EngineDeps {
   };
 }
 
+/** The demo company and the team's real work never see each other's guardrails (src/demo/scope.ts). */
+export async function engineDepsFor(issueKey: string): Promise<EngineDeps> {
+  const d = demoScopeOf(await loadDemoState());
+  const base = makeEngineDeps();
+  if (!d) return base;
+  return {
+    ...base,
+    async getPrecedent(id) {
+      const p = await base.getPrecedent(id);
+      return p && sameSide(d, issueKey, p) ? p : undefined;
+    },
+  };
+}
+
+/** Where an ADR for a decision made on this work item goes: the demo space for demo work, else the default. */
+export async function adrSpaceFor(issueKey?: string): Promise<string | undefined> {
+  const d = demoScopeOf(await loadDemoState());
+  return issueKey && isDemoIssue(d, issueKey) ? d!.spaceKey : undefined;
+}
+
 /**
  * Checks an issue against the ledger and stores the resulting alerts. Null if the issue can't be read,
  * or is outside the admin's scope (house rule: out-of-scope projects are never read).
@@ -147,7 +169,7 @@ export async function checkIssue(issueKey: string, client: AtlassianClient = for
   if (!issueInScope(await loadScope(), issueKey)) return null;
   const json = await client.getIssue(issueKey);
   if (!json) return null;
-  const matches = await checkWorkItem(workItemFromApi(json), makeEngineDeps(), await loadSettings());
+  const matches = await checkWorkItem(workItemFromApi(json), await engineDepsFor(issueKey), await loadSettings());
   const prior = await alertStore().listByIssue(issueKey);
   const before = new Set(prior.map((a) => a.id));
   const alerts = await reconcile(alertStore(), issueKey, matches);

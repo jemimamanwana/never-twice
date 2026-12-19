@@ -5,7 +5,7 @@ import api, { getAppContext, route } from '@forge/api';
 import { actions as say } from '../shared/copy';
 import { forgeClient } from '../forge/client';
 import { commentsAsUser, issueAsUser, userVisibility } from '../forge/asUser';
-import { ledgerStore, loadApprovers, loadProtectedPaths, loadScope, loadSettings, makeEngineDeps, withIndexing } from '../forge/app';
+import { adrSpaceFor, ledgerStore, loadApprovers, loadProtectedPaths, loadScope, loadSettings, makeEngineDeps, withIndexing } from '../forge/app';
 import { issueInScope, scopedIssueReader } from '../ingest/scope';
 import { checkDiffAction as checkDiff } from './diff';
 import { prepareEvidence } from './evidence';
@@ -81,7 +81,7 @@ export const recordDecisionAction = (payload: any, context: any) =>
         { ...payload, issueKey },
         {
           ledger, getIssue: scopedIssueReader(scope, issueAsUser), visible: userVisibility(), siteUrl,
-          publish: (d) => publishAdr(d, { ledger, writer: adrWriterAsUser(siteUrl), known: () => ledgerStore().listAll() }),
+          publish: async (d) => publishAdr(d, { ledger, writer: adrWriterAsUser(siteUrl), known: () => ledgerStore().listAll(), spaceKey: await adrSpaceFor(d.issue?.key) }),
         },
         { accountId, displayName },
       ),
