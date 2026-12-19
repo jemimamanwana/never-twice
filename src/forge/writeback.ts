@@ -81,3 +81,8 @@ export async function postGuardrailComment(issueKey: string, body: object, alert
     console.warn(`guardrail comment ${issueKey} failed`, String(e).slice(0, 200));
   }
 }
+
+/** Demo reset only: forget what was written back for these alerts, so a fresh check writes it again. */
+export async function forgetWriteBack(issueKey: string, alertIds: string[]) {
+  await Promise.all([kvs.delete(riskKey(issueKey)), ...alertIds.map((id) => kvs.delete(postedKey(id)))]);
+}
