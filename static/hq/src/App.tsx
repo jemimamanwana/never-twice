@@ -344,7 +344,18 @@ type DemoState = {
   projectKey: string; spaceKey: string; state: 'queued' | 'loading' | 'loaded' | 'clearing' | 'cleared' | 'failed';
   issues: Record<string, string>; pages: Record<string, string>; error?: string; startedAt?: string; finishedAt?: string; runs: number[];
 };
-type Demo = { state: DemoState | null; size: { pages: number; issues: number; people: number } };
+type ResetStatus = {
+  state: 'idle' | 'queued' | 'running' | 'done' | 'failed'; startedAt?: string; finishedAt?: string; error?: string;
+  summary?: { decisionsRemoved: number; restored: string[]; pagesDeleted: number; issues: Record<string, string[]> };
+};
+/** `reset` is present only where the development-only demo reset is switched on. */
+type Demo = { state: DemoState | null; size: { pages: number; issues: number; people: number }; reset?: ResetStatus };
+const resetBusy = (r?: ResetStatus) => !!r && ['queued', 'running'].includes(r.state);
+const resetLine = (r?: ResetStatus) => !r || r.state === 'idle' ? null
+  : r.state === 'queued' ? 'Reset queued. It starts within a minute.'
+  : r.state === 'running' ? 'Resetting for another take…'
+  : r.state === 'failed' ? `Reset stopped: ${r.error ?? 'unknown error'}`
+  : `Ready for another take. ${r.summary ? `Removed ${r.summary.decisionsRemoved} override decision${r.summary.decisionsRemoved === 1 ? '' : 's'} and ${r.summary.pagesDeleted} ADR page${r.summary.pagesDeleted === 1 ? '' : 's'}; active again: ${r.summary.restored.join(', ') || 'nothing to restore'}. ${Object.entries(r.summary.issues).map(([k, v]) => `${k}: ${v.join('; ')}`).join('. ')}.` : ''}`;
 const demoBusy = (s?: DemoState | null) => !!s && ['queued', 'loading', 'clearing'].includes(s.state);
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
@@ -366,16 +377,17 @@ function DemoForm() {
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
-    if (!demoBusy(demo?.state)) return;
+    if (!demoBusy(demo?.state) && !resetBusy(demo?.reset)) return;
     const id = setInterval(refresh, 3000);
     return () => clearInterval(id);
-  }, [demo?.state, refresh]);
+  }, [demo?.state, demo?.reset, refresh]);
 
-  const send = async (fn: 'loadDemoCompany' | 'clearDemoCompany') => {
+  const send = async (fn: 'loadDemoCompany' | 'clearDemoCompany' | 'resetDemoTakes') => {
     setSending(true);
     setMsg(null);
     try {
-      setDemo((await invoke(fn, fn === 'loadDemoCompany' ? { projectKey: project, spaceKey: space } : {})) as Demo);
+      const r = (await invoke(fn, fn === 'loadDemoCompany' ? { projectKey: project, spaceKey: space } : {})) as Partial<Demo>;
+      setDemo((d) => (fn === 'resetDemoTakes' ? { ...d!, reset: r.reset } : { ...(r as Demo), reset: d?.reset }));
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message.replace(/^.*Error: /, '') : 'That didn’t go through. Try again.' });
     } finally {
@@ -411,11 +423,13 @@ function DemoForm() {
         {field('Confluence space', 'An existing space. Only the demo pages are added.', space, setSpace)}
       </div>
       {line ? <p role="status" style={{ color: s?.state === 'failed' ? token('color.text.danger', '#AE2E24') : undefined }}>{line}</p> : null}
+      {resetLine(demo.reset) ? <p role="status" style={{ color: demo.reset?.state === 'failed' ? token('color.text.danger', '#AE2E24') : undefined }}>{resetLine(demo.reset)}</p> : null}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>
         <button onClick={() => send('loadDemoCompany')} disabled={sending || demoBusy(s)} style={btn(true)}>
           {s?.state === 'failed' ? 'Finish loading' : 'Load the demo company'}
         </button>
         {s && s.state !== 'cleared' ? <button onClick={() => send('clearDemoCompany')} disabled={sending || demoBusy(s)} style={btn(false)}>Clear demo</button> : null}
+        {demo.reset ? <button onClick={() => send('resetDemoTakes')} disabled={sending || demoBusy(s) || resetBusy(demo.reset)} style={btn(false)}>Reset for another take</button> : null}
         {msg ? <span role="alert" style={{ color: token('color.text.danger', '#AE2E24') }}>{msg.text}</span> : null}
       </div>
     </div>

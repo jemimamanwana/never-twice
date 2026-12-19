@@ -33,6 +33,7 @@ import type { Guardrail } from './shared/types';
 import type { Precedent } from './shared/types';
 import { clearDemo, DEMO_SIZE, DemoError, freshState, loadDemo, parseTarget, preflight } from './demo/load';
 import { forgeDemoClient, loadDemoState, saveDemoState } from './forge/demo';
+import { demoResetEnabled, loadResetStatus, runDemoReset, saveResetStatus } from './forge/reset';
 
 const RESCAN_QUEUE = 'rescan-queue';
 const STATUS_KEY = 'rescan:status';
@@ -109,7 +110,8 @@ async function runRescan(trigger: RescanStatus['trigger']) {
 }
 
 /** Queue consumer (timeoutSeconds 900): the manual Rescan button lands here, and so do the demo company jobs. */
-export async function rescanConsumer(event: AsyncEvent<{ trigger?: RescanStatus['trigger']; demo?: 'load' | 'clear' }>) {
+export async function rescanConsumer(event: AsyncEvent<{ trigger?: RescanStatus['trigger']; demo?: 'load' | 'clear'; reset?: true }>) {
+  if (event.body?.reset) return runReset();
   if (event.body?.demo) return runDemo(event.body.demo);
   await runRescan(event.body?.trigger ?? 'manual');
 }
@@ -146,6 +148,25 @@ async function runDemo(job: 'load' | 'clear') {
   } catch (e) {
     await saveDemoState({ ...((await loadDemoState()) ?? s), state: 'failed', error: e instanceof DemoError ? e.message : 'Stopped part-way. Run it again to finish; nothing is created twice.' });
     console.error(`demo ${job} failed`, e);
+  }
+}
+
+/** Development only (NT_DEMO_RESET=on): undo takes, re-raise PAY-41, then clear a loaded demo company. */
+async function runReset() {
+  const startedAt = new Date().toISOString();
+  await saveResetStatus({ state: 'running', startedAt });
+  try {
+    const summary = await runDemoReset();
+    const s = await loadDemoState();
+    if (s && s.state !== 'cleared') {
+      await saveDemoState({ ...s, state: 'clearing', startedAt: new Date().toISOString() });
+      await runDemo('clear');
+    }
+    await saveResetStatus({ state: 'done', startedAt, finishedAt: new Date().toISOString(), summary });
+    console.log('demo reset done', JSON.stringify(summary), `ms=${Date.now() - Date.parse(startedAt)}`);
+  } catch (e) {
+    await saveResetStatus({ state: 'failed', startedAt, finishedAt: new Date().toISOString(), error: e instanceof Error ? e.message : String(e) });
+    console.error('demo reset failed', e);
   }
 }
 
@@ -530,7 +551,19 @@ resolver.define('exportGuardrails', async (req) => {
 
 resolver.define('getDemo', async (req) => {
   await adminOnly(req);
-  return { state: await loadDemoState(), size: DEMO_SIZE };
+  return { state: await loadDemoState(), size: DEMO_SIZE, ...(demoResetEnabled() ? { reset: (await loadResetStatus()) ?? { state: 'idle' } } : {}) };
+});
+
+/** Development only: the button exists only where NT_DEMO_RESET=on, and the job checks again. */
+resolver.define('resetDemoTakes', async (req) => {
+  await adminOnly(req);
+  if (!demoResetEnabled()) throw new Error('Demo reset is off in this environment');
+  const prev = await loadResetStatus();
+  if (prev && ['queued', 'running'].includes(prev.state) && Date.now() - Date.parse(prev.startedAt) < 20 * 60_000) return { reset: prev };
+  const status = { state: 'queued' as const, startedAt: new Date().toISOString() };
+  await saveResetStatus(status);
+  await new Queue({ key: RESCAN_QUEUE }).push({ body: { reset: true } });
+  return { reset: status };
 });
 
 resolver.define('loadDemoCompany', async (req) => {
