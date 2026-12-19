@@ -6,6 +6,7 @@ import { flatten, type AdfNode } from './adf';
 import { buildCandidate, sentenceFragment } from './candidate';
 import { buildGuardrail, parseSeverity } from './guardrail';
 import { isSignoffComment } from '../signoff/comment';
+import { isGuardrailComment } from '../writeback/comment';
 import { classifySentence, cleanStatement, splitSentences } from './patterns';
 import { docRefs, shortTitle } from '../shared/text';
 import type { Candidate } from '../shared/types';
@@ -55,8 +56,8 @@ export function extractJiraIssue(issue: JiraIssueInput, comments: JiraCommentInp
 
   for (const c of comments) {
     const blocks = flatten(c.body).filter((b) => b.kind !== 'heading');
-    // Our own sign-off requests are a question to an approver, not a decision.
-    if (blocks.some((b) => isSignoffComment(b.text))) continue;
+    // Our own comments (sign-off requests, guardrail warnings) quote decisions; they aren't new ones.
+    if (blocks.some((b) => isSignoffComment(b.text) || isGuardrailComment(b.text))) continue;
     const first = blocks[0];
     // Who decided: a leading @mention or "Name:" speaker beats the comment author.
     const leadMention = first?.mentions[0] && first.text.startsWith(first.mentions[0].name) ? first.mentions[0] : undefined;

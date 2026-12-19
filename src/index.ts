@@ -27,6 +27,8 @@ import { newEvent, precedentIdsOf, withHistory, type ActivityEvent } from './act
 import { activityStore, logActivity } from './forge/activity';
 import { buildPack, markdownFile, type PackScope } from './evidence/pack';
 import { guardrailRows, activityRows } from './hq/activity';
+import { incidentDesk } from './hq/desk';
+import { liveKeyOf } from './forge/writeback';
 import type { Guardrail } from './shared/types';
 import type { Precedent } from './shared/types';
 import { clearDemo, DEMO_SIZE, DemoError, freshState, loadDemo, parseTarget, preflight } from './demo/load';
@@ -235,7 +237,8 @@ async function panelData(issueKey: string, context: unknown) {
   );
   // Guardrails merged per card from what the viewer may see (lead + supporting).
   const guardrails = new Map(await Promise.all(alerts.filter((a) => byId.has(a.precedentId)).map(async (a) => [a.id, await alertGuardrail(a, async (id) => byId.get(id))] as const)));
-  return panelView({ issueKey, alerts, byId, guardrails, deciders, goals, approvers, accountId });
+  // liveKey: the opaque id the panel matches against Realtime pings (see forge/writeback.ts).
+  return { ...panelView({ issueKey, alerts, byId, guardrails, deciders, goals, approvers, accountId }), liveKey: liveKeyOf(issueKey) };
 }
 
 const resolver = new Resolver();
@@ -385,6 +388,12 @@ resolver.define('getGuardrails', async () => {
 resolver.define('getActivity', async () => {
   const h = await visibleHistory();
   return { rows: activityRows(h.events, h.precedents), siteUrl: await forgeClient().siteUrl() };
+});
+
+/** The Incident Desk dashboard gadget: only what the viewer can open, like HQ. */
+resolver.define('getDesk', async () => {
+  const h = await visibleHistory();
+  return { ...incidentDesk(h.alerts, h.events, h.precedents), siteUrl: await forgeClient().siteUrl() };
 });
 
 /** Related work and people for one guardrail: ledger first, Teamwork Graph added and labelled. Loaded when a row is opened. */

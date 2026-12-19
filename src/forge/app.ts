@@ -17,6 +17,10 @@ import { IndexingStore } from '../ledger/indexingStore';
 import { forgeClient } from './client';
 import { forgeKeyValue, KvsAlertStore } from './kvsAlerts';
 import { KvsLedgerStore } from './kvsStore';
+import { formatDate, refOf } from '../engine/engine';
+import { repeatRisk } from '../writeback/risk';
+import { COMMENTED, guardrailCommentBody, type CommentItem } from '../writeback/comment';
+import { announce, notYetCommented, postGuardrailComment, setRepeatRisk } from './writeback';
 
 const SETTINGS_KEY = 'settings';
 const SCOPE_KEY = 'ingest-scope';
@@ -144,10 +148,38 @@ export async function checkIssue(issueKey: string, client: AtlassianClient = for
   const json = await client.getIssue(issueKey);
   if (!json) return null;
   const matches = await checkWorkItem(workItemFromApi(json), makeEngineDeps(), await loadSettings());
-  const before = new Set((await alertStore().listByIssue(issueKey)).map((a) => a.id));
+  const prior = await alertStore().listByIssue(issueKey);
+  const before = new Set(prior.map((a) => a.id));
   const alerts = await reconcile(alertStore(), issueKey, matches);
-  for (const a of alerts.filter((x) => !before.has(x.id))) {
+  const raised = alerts.filter((x) => !before.has(x.id));
+  for (const a of raised) {
     await logActivity(newEvent({ type: 'alert-raised', at: a.createdAt, issueKey, alertId: a.id, alertType: a.type, precedentIds: precedentIdsOf(a) }));
   }
+  await writeBack(issueKey, json.id, alerts, raised);
+  // Only a real change pings open screens: the panel re-checks on every load, and must not loop.
+  const sig = (xs: StoredAlert[]) => JSON.stringify(xs.map((a) => [a.id, a.type, a.state]).sort());
+  if (sig(prior) !== sig(alerts)) await announce(issueKey);
   return alerts;
+}
+
+/** The "Repeat risk" field, and one comment for guardrails that just fired. Best effort. */
+async function writeBack(issueKey: string, issueId: string | number | undefined, alerts: StoredAlert[], raised: StoredAlert[]) {
+  await setRepeatRisk(issueKey, issueId, repeatRisk(alerts));
+  const fresh = raised.filter((a) => a.state === 'open' && COMMENTED.includes(a.type));
+  if (!fresh.length) return;
+  const ids = await notYetCommented(fresh.map((a) => a.id));
+  if (!ids.length) return;
+  const items: CommentItem[] = [];
+  for (const a of fresh.filter((x) => ids.includes(x.id))) {
+    const p = await ledgerStore().get(a.precedentId);
+    if (!p) continue;
+    const by = p.deciderNames.filter(Boolean).slice(0, 2).join(' and ');
+    items.push({
+      type: a.type, ref: refOf(p), statement: p.statement,
+      decided: [formatDate(p.decidedAt), by && `by ${by}`].filter(Boolean).join(' '),
+      guardrail: await alertGuardrail(a),
+    });
+  }
+  const body = guardrailCommentBody(items, (await loadApprovers()).map((x) => x.role));
+  if (body) await postGuardrailComment(issueKey, body, ids);
 }

@@ -112,6 +112,22 @@ modules:
       resolver:
         function: resolver
       title: Never Twice settings
+  jira:customField:                      # set by the app after each check; searchable: "Repeat risk" = repeat-incident
+    - key: repeat-risk
+      name: Repeat risk
+      description: The strongest live Never Twice alert on this work item - none, related, conflict or repeat-incident. Set by Never Twice.
+      type: string
+      readOnly: true
+      searchSuggestions:
+        expression: '["none", "related", "conflict", "repeat-incident"]'
+  jira:dashboardGadget:                  # classic dashboards; Atlassian plans to deprecate the module by May 2027
+    - key: incident-desk
+      title: The Incident Desk
+      description: Open repeat-incident alerts, guardrails that caught something this week, pending sign-offs, and days since a repeat-incident risk went ahead.
+      thumbnail: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: hq-ui
+      resolver:
+        function: resolver
   jira:workflowValidator:                # Preview. Function-based: the admin adds it to transitions in the workflow editor
     - key: never-twice-gate
       name: Never Twice gate

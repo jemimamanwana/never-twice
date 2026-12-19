@@ -68,6 +68,14 @@ One alert per document (an ADR with three statements is one alert). An incident 
 
 Attach the gate: Jira settings → Issues → Workflows → the PAY workflow → Edit → select the *In Progress* transition → Validators → Add validator → **Never Twice gate** → Add → Update/Publish. Repeat for *Done*. Works in company-managed projects only (Forge workflow validators don't run in team-managed ones).
 
+### Written back into Jira
+
+- **Repeat risk field** (`jira:customField`, read-only). After each check Never Twice sets *Repeat risk* to the strongest live alert: `none`, `related`, `conflict` or `repeat-incident`. Acknowledged alerts still count; dismissed and overridden ones don't. It's searchable:
+  `project = PAY AND "Repeat risk" = repeat-incident`. The value is written the next time a work item is checked (created, edited, commented on, or its panel opened), and only when it changes.
+- **A comment when a guardrail fires.** When a check raises a new repeat-incident or conflict alert, Never Twice posts one comment, as the app, in the voice below: *Never Twice: this would repeat INC-12 (sev-1, …). The lesson: … Sign-off needed from Head of Payments, or change the work so it no longer matches.* It posts at most once per guardrail per work item, never for related alerts, and the extractor never reads it back as a decision.
+- **The Incident Desk** (`jira:dashboardGadget`, classic dashboards). Open repeat-incident alerts, guardrails that caught something this week, sign-offs still waiting, and days since a repeat-incident risk went ahead (was acknowledged or overridden with a reason). It shows only work items the viewer can open.
+- **Live updates** (Forge Realtime). When an alert is raised or changes, a sign-off is requested, or the gate blocks a transition, open panels, HQ and the Incident Desk refresh without a reload. The channel is global, because triggers have no UI context, so a ping carries no data: only an opaque hash of the issue key. Each screen refetches through its own permission-checked resolver. Bitbucket merge blocks happen in the separate Bitbucket app and don't reach these screens.
+
 ### Code checks (check-diff)
 
 `check-diff` takes a unified diff (`git diff main...HEAD`) and runs four deterministic payment-code checkers (`src/code/`), then cites the guardrail each finding breaks:

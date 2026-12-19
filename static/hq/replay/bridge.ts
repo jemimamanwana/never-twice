@@ -22,7 +22,13 @@ export const view = {
   close: async () => {},
 };
 
+/** The replay has one viewer, so there is nobody else to hear from: subscribing is a no-op. */
+export const realtime = {
+  subscribeGlobal: async () => ({ unsubscribe: async () => {} }),
+  publishGlobal: async () => ({}),
+};
+
 export const requestJira = async () => { throw new Error('The replay has no Jira'); };
 export const requestConfluence = requestJira;
 export const requestTeamworkGraph = requestJira;
-export default { invoke, router, view };
+export default { invoke, router, view, realtime };
