@@ -11,7 +11,7 @@ const ONLY = /\bonly\b/i;
 const CLAUSE_END = /[.;:!?]/;
 
 export type Rule =
-  | { kind: 'prohibits'; concept: Set<string>; clause: string }
+  | { kind: 'prohibits'; concept: Set<string>; clause: string; action?: string }
   | { kind: 'only'; subject: Set<string>; allowed: Set<string>; clause: string };
 
 function clauses(text: string): string[] {
@@ -31,6 +31,36 @@ export const withoutCitations = (clause: string) =>
     .replace(/\s{2,}/g, ' ')
     .trim();
 
+/** Cues followed by a verb ("do not retry", "never store"); the rest ("no X", "not X") by a noun phrase. */
+const VERB_CUE = /^(do not|don['’]t|never|must not|mustn['’]t|shall not|may not|will not|won['’]t|cannot|can['’]t|stop|stopped|no longer)$/i;
+/** Verbs too general to be what a rule is about ("never use floats": the rule is about floats). */
+const LIGHT = new Set(['use', 'using', 'be', 'have', 'do', 'make', 'allow', 'let', 'get', 'put', 'take', 'give', 'any'].flatMap((w) => tokenize(w)));
+/** Words that end a noun phrase: "no client-side retries for card payments" is about retries. */
+const NP_END = /^(for|on|in|from|with|to|of|without|during|including|unless|except|even|by|at|via|when|if|after|before|that|which|above|below|over|under|beyond|than|per|into|onto|across|within|between|through|until|while|because|as)$/i;
+
+/**
+ * The one word a prohibition is about: the verb after a verb cue, else the head of the noun phrase
+ * after "no"/"not". Shared nouns around it (card, payment, webhook) set the scene; the action is
+ * what makes work a violation. Undefined when no such word can be read.
+ */
+export function actionOf(cue: string, ruled: string): string | undefined {
+  const words = ruled.split(/[\s,]+/).filter(Boolean);
+  if (VERB_CUE.test(cue.trim())) {
+    for (const w of words) {
+      const t = tokenize(w)[0];
+      if (t && !LIGHT.has(t)) return t;
+    }
+    return undefined;
+  }
+  const np: string[] = [];
+  for (const w of words) {
+    if (NP_END.test(w)) break;
+    np.push(w);
+  }
+  const ts = tokenize(np.join(' '));
+  return ts[ts.length - 1];
+}
+
 /** The rules a precedent states, read from its statement and title. */
 export function rulesOf(p: Pick<Precedent, 'title' | 'statement'>): Rule[] {
   const rules: Rule[] = [];
@@ -39,8 +69,10 @@ export function rulesOf(p: Pick<Precedent, 'title' | 'statement'>): Rule[] {
     if (neg) {
       const rest = c.slice(neg.index + neg[0].length);
       const end = rest.search(CLAUSE_END);
-      const concept = new Set(tokenize(end < 0 ? rest : rest.slice(0, end)));
-      if (concept.size) rules.push({ kind: 'prohibits', concept, clause: c });
+      const ruled = end < 0 ? rest : rest.slice(0, end);
+      const concept = new Set(tokenize(ruled));
+      const action = actionOf(neg[0], ruled);
+      if (concept.size) rules.push({ kind: 'prohibits', concept, clause: c, ...(action && concept.has(action) ? { action } : {}) });
       continue;
     }
     const only = ONLY.exec(c);
@@ -96,6 +128,10 @@ export function judge(p: Pick<Precedent, 'title' | 'statement' | 'scope'>, issue
     if (rule.kind === 'prohibits') {
       const hit = what(rule.concept);
       if (!hit.length) continue;
+      // One shared noun isn't a violation ("dashboard cards" vs "do not retry card payments"):
+      // the work must name the ruled-out action, or share at least two of the rule's words.
+      const decisive = !rule.action || hit.includes(rule.action) || hit.length >= Math.min(2, rule.concept.size);
+      if (!decisive) continue;
       if (isAligned(issueText, new Set(hit))) aligned ??= hit;
       else return { type: 'conflict', terms: hit, rule };
     } else {
