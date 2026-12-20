@@ -217,7 +217,9 @@ function evaluate(p: Precedent, hit: { raw: number; matched: string[] }, idx: Bm
     reasons.push(
       verdict.rule.kind === 'only'
         ? `${refOf(p)} limits ${quote(shown)} to: ${[...verdict.rule.allowed].join(', ')}`
-        : `Proposes what ${refOf(p)} rules out: ${quote(shown)}`,
+        : verdict.rule.kind === 'requires'
+          ? `Takes away what ${refOf(p)} requires: ${quote(shown)}`
+          : `Proposes what ${refOf(p)} rules out: ${quote(shown)}`,
     );
   }
   // Words already named in the rule above aren't repeated.
