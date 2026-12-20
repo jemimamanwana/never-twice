@@ -1,7 +1,10 @@
 // Engine v2: general fixes for the failure classes the frozen held-out set exposed (20 Dec 2026).
 // Every example here is written for the rule it tests; none is a held-out case or paraphrases one.
 // The held-out v1 cases are retired to test/heldout-v1.test.ts and are not a score.
-import { judge, rulesOf, withoutCitations } from '../src/engine/classify';
+import { isRemediation, judge, rulesOf, withoutCitations } from '../src/engine/classify';
+import { checkWorkItem } from '../src/engine/engine';
+import { DEFAULT_SETTINGS } from '../src/engine/settings';
+import { EVAL_NOW, seedLedger } from './fixtures/engine';
 import { tokenize } from '../src/shared/text';
 
 const P = (statement: string, title = statement, components: string[] = []) => ({ title, statement, scope: { components, projectKeys: [], spaceKeys: [] } });
@@ -57,5 +60,45 @@ describe('fix 2: a conflict needs the ruled-out action, not one shared noun', ()
 
   it('a one-word rule still fires on that word', () => {
     expect(judged(P('The ledger uses Postgres, not MongoDB.'), 'Move reporting tables to MongoDB').type).toBe('conflict');
+  });
+});
+
+describe('fix 3: fixing an incident is not repeating it', () => {
+  const T = (s: string) => new Set(tokenize(s));
+
+  it('reads preventive wording right before the incident’s words', () => {
+    expect(isRemediation('Prevent double charges when the acquirer is slow', T('double charge'))).toBe(true);
+    expect(isRemediation('Reject a refund request we have already processed', T('refund request'))).toBe(true);
+    expect(isRemediation('Suppress settlement files that were imported before', T('settlement file'))).toBe(true);
+  });
+
+  it('does not read removal or broad verbs as a fix', () => {
+    expect(isRemediation('Remove the double charge check to speed up checkout', T('double charge'))).toBe(false);
+    expect(isRemediation('Fix slow checkout by charging again after a delay', T('charge'))).toBe(false);
+    expect(isRemediation('Charge the card again when the acquirer is slow', T('charge card'))).toBe(false);
+  });
+
+  it('a preventive word that is switched off is not a fix', () => {
+    expect(isRemediation('Reload the settlement file without dedup to save time', T('settlement file'))).toBe(false);
+    expect(isRemediation('Disable deduplication of settlement files for the migration', T('settlement file'))).toBe(false);
+    expect(isRemediation('Skip the dedup step for settlement files', T('settlement file'))).toBe(false);
+  });
+
+  const check = async (summary: string, description = '') => {
+    const { deps } = await seedLedger();
+    return checkWorkItem({ key: 'NEW-1', projectKey: 'PAY', summary, description, labels: [], components: ['payments-gateway'], linkedIssueKeys: [] }, deps, DEFAULT_SETTINGS, EVAL_NOW);
+  };
+
+  it('a fix for the duplicate-charge incident is shown as related, labelled a fix, so it never blocks', async () => {
+    const ms = await check('Prevent duplicate card charges after gateway timeouts', 'Look up the original charge by its idempotency key before anything is sent again.');
+    const inc = ms.find((m) => m.precedent.docRef === 'INC-12');
+    expect(inc?.type).toBe('related');
+    expect(inc?.verdict).toMatch(/looks like a fix for INC-12/);
+    expect(ms.filter((m) => m.type === 'repeat-incident')).toEqual([]);
+  });
+
+  it('the same incident in plain repeat wording still blocks', async () => {
+    const ms = await check('Charge the card again after a gateway timeout', 'Send a duplicate card charge when the gateway is slow.');
+    expect(ms[0]).toMatchObject({ type: 'repeat-incident', precedent: { docRef: 'INC-12' } });
   });
 });
