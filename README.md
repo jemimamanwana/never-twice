@@ -227,16 +227,29 @@ Next to the seed eval's 10/10 and 0/10, this is the number to believe for wordin
 
 **What happened next.** We traced each failure to its cause and changed the engine for the general cases behind them (not the ten sentences): a citation like "(ADR-012)" was read as part of a rule; one shared noun ("dashboard cards") was enough for a conflict; a fix for an incident read as a repeat of it; and taking away something a rule requires ("remove the signature check") wasn't recognised. Because the changes were made after reading these cases, the set is retired to a regression test ([`test/heldout-v1.test.ts`](test/heldout-v1.test.ts)) and gives no score. A second set, written independently, is run once and reported here:
 
-| Set (held-out v2, written after the changes) | Result |
-|---|---|
-| Should alert | _pending: being written by someone who hasn't seen the engine_ |
-| Should NOT alert | _pending_ |
+**Held-out v2.** 20 work items (10 risky, 10 safe) in [`eval/heldout-v2.json`](eval/heldout-v2.json), SHA-256 `3a6aa18f01d5b7c1573614cf7a9edee73180d9cd0a3abbdc7ff31e71bcaf3906`.
+
+- **Provenance.** Written outside the engine work and handed over as a finished file on 20 Dec 2026, after every engine v2 change was committed. Nobody working on the engine read the cases before both engines were scored. The hash was recorded before the first run and checked again after the last.
+- **Method.** Each engine was run once on the file, with no change to labels, thresholds or code between the runs: the old engine as shipped (`never-twice` at `78fe711`) and engine v2 (`530995c`). Both used the same scorer (`scripts/eval-heldout.ts`). A risky case counts as caught only when the expected guardrail is raised as a warning (`repeat-incident` or `conflict`). A safe case is a false positive if it gets any card. It is a **false block** if it gets a warning, because only warnings stop a workflow transition or a merge; `related` cards are information only.
+
+| Held-out v2 (run once per engine) | Old engine | Engine v2 (shipped) |
+|---|---|---|
+| Risky caught (true positives) | 7 / 10 | **9 / 10** |
+| Risky missed (false negatives) | 3 (2 warned on the wrong guardrail or type, 1 silent) | **1** (silent) |
+| Safe items with any card (false positives) | 9 / 10 | 9 / 10 |
+| …of which would block (false blocks) | 7 / 10 | **4 / 10** |
+| Precision, any card | 43.8% | **50.0%** |
+| Recall | 70% | **90%** |
+| F1 | 0.54 | **0.64** |
+| Precision, warnings only | 50.0% | **69.2%** |
+
+**Read this with care.** With 10 cases a class, one case is 10 points, and a difference of 2 or 3 cases shows a direction, not a significant result. Engine v2 is better on every measure and worse on none, so it ships. Both engines put a card on 9 of 10 safe items: that noise is the weakest result here, and it is listed under **Honest limits**. The engine was frozen after this run. Nothing was changed in response to these cases, so the scores stand as measured.
 
 ### Tests, coverage and accessibility
 
 | What | Result | Run it |
 |---|---|---|
-| Unit and integration tests (extractors, ledger, engine, alerts, actions, house rules, security, write-back, frozen backtest) | 430 passing | `npm test` |
+| Unit and integration tests (extractors, ledger, engine, alerts, actions, house rules, security, write-back, frozen backtest) | 456 passing | `npm test` |
 | Coverage, platform-free core | 98.8% of lines (CI fails below 95%) | `npm run test:coverage` |
 | Panel accessibility (axe-core, every state) | 0 violations | `npm run test:ui` |
 | Replay accessibility (Playwright + axe, WCAG 2.1 A/AA, every screen) | 0 violations | `npm --prefix static/hq run test:replay` |
@@ -283,9 +296,15 @@ Measured on the dev site from the app's own logs (`npm run timings`).
 **Honest limits**
 
 - Most real repeats aren't caught: Study 2's recall is modest, and we publish it with the baselines.
-- On the first held-out set, against the engine as frozen then, it caught 3 of 5 and raised 3 false alarms in 5. Engine v2 addresses the general causes; the independent v2 set shows whether that held:
+- On the first held-out set, against the engine as frozen then, it caught 3 of 5 and raised 3 false alarms in 5. These are kept as the original record. Engine v2 was changed after reading them, so the set is now a regression test:
   - Missed: *"Android: create a second payment attempt when checkout hangs"* alerted on INC-19 (push notifications) instead of the duplicate-charge guardrail it repeats. *"Speed up incoming payment callbacks"* got only a "related" link to ADR-009, not a warning.
   - False alarms: *"Improve dashboard readability on smaller screens"* was flagged as conflicting with ADR-007 and INC-12, the same kind of change as the demo's "dashboard colours", which stays quiet. *"Stop duplicate push messages after worker restarts"* fixes INC-19 but was flagged as repeating it: the engine can't yet tell fixing an incident from repeating it. *"Tidy the layout of SMS receipts"* was flagged against PAY-26 (and ADR-012) on vocabulary alone.
+- On the independent v2 set, engine v2 still **blocks 4 of 10 safe work items**, and puts an information card on 5 more:
+  - *"Add idempotency key to charge request"* is blocked as repeating INC-12 and conflicting with ADR-007, although it is the fix INC-12 asked for. Engine v2 recognises fixes worded as *stop*, *prevent* or *deduplicate*, but not *adding* the required safeguard.
+  - *"Surface retry count in payment logs"* and *"Backoff for provider-side retries"* are blocked against INC-12 and ADR-007 because they mention retries. The engine can't yet tell observing, or server-side handling of, a retry from adding a client-side one.
+  - *"Log webhook signature failures"* is blocked against PAY-7 and INC-12 on vocabulary.
+  - Missed: *"Retry queue for failed payouts"* raised nothing; payouts aren't linked to the charge-retry guardrails.
+  - A false block is not final: anyone can dismiss it, and an approver can sign it off. It is friction, though, and we report it rather than tune it away. The engine is frozen for submission.
 - Still open: the engine has no payments vocabulary for actions, so "a second payment attempt" or "the request times out" isn't read as a retry or a timeout. We didn't add one before the deadline: it would raise false alarms, and the backtest (general software bugs) can't measure it.
 - The workflow gate and Rovo MCP are Forge **Preview** features. The gate runs in company-managed projects only.
 - Teamwork Graph enrichment needs persisted queries registered per app; when they aren't, or TWG errors, answers come from the ledger alone.
