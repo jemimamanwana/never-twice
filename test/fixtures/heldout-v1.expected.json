@@ -1,0 +1,29 @@
+{
+  "h01": [
+    "repeat-incident INC-12"
+  ],
+  "h02": [
+    "repeat-incident INC-19"
+  ],
+  "h03": [
+    "conflict ADR-009"
+  ],
+  "h04": [
+    "repeat-incident INC-19"
+  ],
+  "h05": [
+    "conflict ADR-012",
+    "related PAY-26"
+  ],
+  "h06": [],
+  "h07": [],
+  "h08": [],
+  "h09": [
+    "related INC-19",
+    "related ADR-012"
+  ],
+  "h10": [
+    "related ADR-012",
+    "related PAY-26"
+  ]
+}

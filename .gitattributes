@@ -1,2 +1,5 @@
 # Recorded git diffs: byte-exact, never converted to CRLF
 test/fixtures/diffs/*.diff -text
+# Held-out eval sets: published by SHA-256, so never convert line endings
+eval/heldout-v2.json -text
+test/fixtures/heldout-v1.json -text
