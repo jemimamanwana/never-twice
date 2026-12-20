@@ -89,6 +89,7 @@ body { margin: 0; background: transparent; }
   background: var(--ds-background-input, #fff); color: var(--ds-text, #172b4d);
 }
 .hint { font-size: 12px; color: var(--ds-text-subtlest, #626f86); margin: 0; }
+.caution { padding: var(--ds-space-075, 6px) var(--ds-space-100, 8px); border-radius: var(--ds-border-radius, 4px); background: var(--ds-background-warning, #fff7d6); color: var(--ds-text-warning, #7f5f01); }
 .error { color: var(--ds-text-danger, #ae2e24); font-size: 12px; margin: 0; }
 .notice { margin: 0 0 var(--ds-space-150, 12px); padding: var(--ds-space-100, 8px) var(--ds-space-150, 12px); border-radius: var(--ds-border-radius, 4px); background: var(--ds-background-success, #dcfff1); color: var(--ds-text, #172b4d); font-size: 12px; }
 

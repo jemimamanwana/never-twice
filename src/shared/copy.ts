@@ -38,6 +38,10 @@ export const panel = {
   clearTitle: 'No repeat incidents or guardrail conflicts.',
   clearBody: 'Nothing in the ledger matches this work item. Never Twice checks it again whenever it changes.',
   allAcknowledged: 'Every guardrail on this work item is acknowledged, with a reason on file.',
+  /** A sev-1 guardrail on a site with no approvers named. Separation of duties still holds. */
+  openSignoff: (incident: string) =>
+    `No sev-1 approvers are set on this site, so anyone who can edit this work item may sign off ${incident} with a written reason. ` +
+    `Nobody who owns ${incident}, or is this work item’s reporter or assignee, can. An admin can name approvers in Never Twice settings.`,
   outOfScopeTitle: 'Not a project Never Twice reads.',
   outOfScopeBody: (project: string) =>
     `${project} is outside the projects an admin chose in Never Twice settings, so this work item isn’t read or checked.`,

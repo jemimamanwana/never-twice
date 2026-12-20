@@ -46,6 +46,12 @@ export const orList = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.sl
 /** A sev-1 guardrail needs an approver's sign-off, as long as the site has named approvers. */
 export const needsSignoff = (g: Guardrail | undefined, approvers: Approver[]) => g?.severity === 'sev-1' && approvers.length > 0;
 
+/**
+ * A sev-1 guardrail on a site with no approvers named: the permissive default, so a fresh install
+ * locks nobody out. The panel says so on the card, so nobody mistakes it for a checked sign-off.
+ */
+export const openSignoff = (g: Guardrail | undefined, approvers: Approver[]) => g?.severity === 'sev-1' && approvers.length === 0;
+
 export type Action = 'acknowledge' | 'dismiss' | 'override' | 'reopen';
 
 export const MIN_REASON = 10;

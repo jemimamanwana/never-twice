@@ -4,7 +4,9 @@ import { extractJiraIssue } from '../src/ingest/jira';
 import { MemoryStore } from '../src/ledger/store';
 import { isSignoffComment, signoffComment, SIGNOFF_MARKER } from '../src/signoff/comment';
 import { gateDecision, type GateAlert } from '../src/signoff/gate';
-import { authorize, needsSignoff, parseApprovers, rolesOf, type Approver } from '../src/signoff/policy';
+import { authorize, needsSignoff, openSignoff, parseApprovers, rolesOf, type Approver } from '../src/signoff/policy';
+import { panelView } from '../src/panel/view';
+import { panel as panelCopy } from '../src/shared/copy';
 import type { Guardrail, Precedent } from '../src/shared/types';
 import { allSeedIssues } from './fixtures/seed';
 
@@ -84,6 +86,36 @@ describe('sign-off authority', () => {
     expect(authorize('override', { actorId: 'u1', approvers: [], guardrail: SEV1, reason: REASON })).toEqual({ ok: true });
     expect(needsSignoff(SEV1, [])).toBe(false);
     expect(needsSignoff(SEV1, APPROVERS)).toBe(true);
+  });
+
+  it('says on the card when a sev-1 guardrail is open to anyone because no approvers are set', () => {
+    expect(openSignoff(SEV1, [])).toBe(true);
+    expect(openSignoff(SEV1, APPROVERS)).toBe(false);
+    expect(openSignoff(SEV2, [])).toBe(false);
+    expect(openSignoff(undefined, [])).toBe(false);
+    const p = { id: 'p1' } as Precedent;
+    const alert = { id: 'PAY-41#INC-12', issueKey: 'PAY-41', precedentId: 'p1', type: 'repeat-incident', score: 0.7, reasons: [], state: 'open' } as unknown as StoredAlert;
+    const view = (approvers: Approver[], g: Guardrail) => panelView({
+      issueKey: 'PAY-41', alerts: [alert], byId: new Map([['p1', { ...p, kind: 'lesson', status: 'active', title: 't', statement: 's', decidedAt: '2026-03-14', source: { type: 'confluence', url: 'u', id: 'i', title: 't', excerpt: '', contentHash: 'h' }, tags: [], scope: { projectKeys: [], components: [], spaceKeys: [] }, decidedBy: [], deciderNames: [], relatedIssueKeys: [], confidence: 1, createdAt: '', updatedAt: '' } as Precedent]]),
+      guardrails: new Map([[alert.id, g]]), deciders: new Map(), approvers,
+    }).alerts[0]!;
+    expect(view([], SEV1)).toMatchObject({ needsSignoff: false, openSignoff: true });
+    expect(view(APPROVERS, SEV1)).toMatchObject({ needsSignoff: true, openSignoff: false });
+    expect(view([], SEV2)).toMatchObject({ needsSignoff: false, openSignoff: false });
+  });
+
+  it('keeps separation of duties with no approvers set: no sign-off on a guardrail you own or work you caused', () => {
+    const owned: Guardrail = { ...SEV1, owner: { accountIds: ['557058:thandi'], names: ['Thandi Mokoena'] } };
+    for (const action of ['acknowledge', 'override', 'dismiss'] as const) {
+      expect(authorize(action, { actorId: '557058:thandi', approvers: [], guardrail: owned, reason: REASON }).ok).toBe(false);
+      expect(authorize(action, { actorId: '557058:dev', approvers: [], guardrail: owned, reason: REASON, causedBy: ['557058:dev'] }).ok).toBe(false);
+      expect(authorize(action, { actorId: '557058:other', approvers: [], guardrail: owned, reason: REASON, causedBy: ['557058:dev'] }).ok).toBe(true);
+    }
+    expect(authorize('acknowledge', { actorId: '557058:other', approvers: [], guardrail: owned, reason: 'fine' }).ok).toBe(false);
+    const copy = panelCopy.openSignoff('INC-12');
+    expect(copy).toMatch(/No sev-1 approvers are set/);
+    expect(copy).toMatch(/reporter or assignee/);
+    expect(copy).toMatch(/Never Twice settings/);
   });
 
   it('lets anyone reopen, and nobody act without an identity from the context', () => {

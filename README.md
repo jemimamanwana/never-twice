@@ -128,7 +128,7 @@ One alert per document. An incident is one document too: the decision taken in i
 
 ### Sign-off and the evidence pack
 
-- **Sign-off with authority.** Acknowledging or overriding needs a written reason, saved with the person's accountId (from the Forge invocation context only), name, approver role and time. When an admin names approvers, only they can sign off a sev-1 guardrail, and never on their own work or a guardrail they own. Everyone else gets **Request sign-off**, which mentions the approvers in a Jira comment.
+- **Sign-off with authority.** Acknowledging or overriding needs a written reason, saved with the person's accountId (from the Forge invocation context only), name, approver role and time. When an admin names approvers, only they can sign off a sev-1 guardrail, and never on their own work or a guardrail they own. Everyone else gets **Request sign-off**, which mentions the approvers in a Jira comment. With no approvers named, the default is permissive (see **Honest limits**): the sev-1 card and the settings page say so.
 - **Override with new decision** records the new decision, retires the old one (struck through in the Decision Timeline macro) and writes an ADR page in Confluence.
 - **Written back into Jira.** A read-only *Repeat risk* field (`none`, `related`, `conflict`, `repeat-incident`), searchable with `project = PAY AND "Repeat risk" = repeat-incident`; one comment per new repeat-incident or conflict alert, in the product's voice; and **The Incident Desk** dashboard gadget (open repeat incidents, what was caught this week, pending sign-offs, days since a repeat-incident risk went ahead).
 - **Live.** Panels, HQ and the Incident Desk refresh on their own over Forge Realtime. A ping carries no data, only an opaque hash of the issue key, and each screen refetches through its own permission-checked resolver.
@@ -249,7 +249,7 @@ Next to the seed eval's 10/10 and 0/10, this is the number to believe for wordin
 
 | What | Result | Run it |
 |---|---|---|
-| Unit and integration tests (extractors, ledger, engine, alerts, actions, house rules, security, write-back, frozen backtest) | 456 passing | `npm test` |
+| Unit and integration tests (extractors, ledger, engine, alerts, actions, house rules, security, write-back, frozen backtest) | 458 passing | `npm test` |
 | Coverage, platform-free core | 98.8% of lines (CI fails below 95%) | `npm run test:coverage` |
 | Panel accessibility (axe-core, every state) | 0 violations | `npm run test:ui` |
 | Replay accessibility (Playwright + axe, WCAG 2.1 A/AA, every screen) | 0 violations | `npm --prefix static/hq run test:replay` |
@@ -306,6 +306,7 @@ Measured on the dev site from the app's own logs (`npm run timings`).
   - Missed: *"Retry queue for failed payouts"* raised nothing; payouts aren't linked to the charge-retry guardrails.
   - A false block is not final: anyone can dismiss it, and an approver can sign it off. It is friction, though, and we report it rather than tune it away. The engine is frozen for submission.
 - Still open: the engine has no payments vocabulary for actions, so "a second payment attempt" or "the request times out" isn't read as a retry or a timeout. We didn't add one before the deadline: it would raise false alarms, and the backtest (general software bugs) can't measure it.
+- **Sev-1 sign-off is open until an admin names approvers.** A fresh install has none, so that nobody (a judge, a trial site) is locked out of their own work items. Until approvers are set, anyone who can edit a work item can acknowledge or override a sev-1 guardrail with a written reason, or dismiss it. Separation of duties still holds: nobody can sign off a guardrail they own, or work they reported or are assigned, and every sign-off is saved with the person's account, reason and time. The sev-1 card says approvers are missing, and so does the settings page. **Before operational use, name your approvers in Never Twice settings** (e.g. Head of Payments, Risk & Compliance); from then on only they can sign off sev-1 guardrails.
 - The workflow gate and Rovo MCP are Forge **Preview** features. The gate runs in company-managed projects only.
 - Teamwork Graph enrichment needs persisted queries registered per app; when they aren't, or TWG errors, answers come from the ledger alone.
 - Rovo needs a Jira or Confluence plan that includes it. MCP tools need a site admin to turn them on.

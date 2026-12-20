@@ -132,6 +132,19 @@ describe('issue panel accessibility (axe)', () => {
     await check('sign-off needed');
   });
 
+  it('sev-1 guardrail with no approvers set: says anyone may sign off, and who still may not', async () => {
+    const inc = {
+      ...alerts.alerts[1], openSignoff: true,
+      guardrail: { incident: 'INC-12', severity: 'sev-1', impact: '1,312 customers charged twice', owner: ['Thandi Mokoena'], incidentTypes: ['Duplicate charge'] },
+    };
+    await mount({ ...alerts, alerts: [inc], viewer: {}, approverRoles: [] });
+    expect(screen.getByText(/No sev-1 approvers are set on this site/)).toBeTruthy();
+    expect(screen.getByText(/reporter or assignee, can/)).toBeTruthy();
+    expect(screen.getByText('Acknowledge')).toBeTruthy();
+    expect(screen.queryByText('Request sign-off')).toBeNull();
+    await check('no approvers set');
+  });
+
   it('shows who signed off, in what role, and why', async () => {
     const acked = { ...alerts.alerts[0], state: 'acknowledged', resolution: { by: 'a', note: 'Server-side only, same key.', at: '2026-12-15T10:00:00.000Z', name: 'Lerato Nkosi', role: 'Head of Payments' } };
     await mount({ ...alerts, alerts: [acked] });
