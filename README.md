@@ -217,16 +217,19 @@ How we got there, honestly: the first run caught 8/10. The two misses led to thr
 
 10 work items written by someone who didn't tune the engine, kept in [`eval/heldout/`](eval/heldout/) and scored by `npm run eval:heldout`. The engine and thresholds were frozen before the cases were written; failures are reported here as they are.
 
-| Set | Result |
+| Set (held-out, engine frozen) | Result |
 |---|---|
-| Held-out, should alert | _pending: cases being written_ |
-| Held-out, should NOT alert | _pending_ |
+| Should alert | **3 / 5 caught** (recall 60%) |
+| Should NOT alert | **3 / 5 false positives** |
+| Precision | **50%** (3 right of 6 alerted) |
+
+Next to the seed eval's 10/10 and 0/10, this is the number to believe for wording the engine hasn't seen. Run once on 20 Dec 2026, with no engine change before or after; the misses and false positives are listed under **Honest limits** below. The ten cases are now spent: any engine change made after reading them gets tested on a new set.
 
 ### Tests, coverage and accessibility
 
 | What | Result | Run it |
 |---|---|---|
-| Unit and integration tests (extractors, ledger, engine, alerts, actions, house rules, security, write-back, frozen backtest) | 407 passing | `npm test` |
+| Unit and integration tests (extractors, ledger, engine, alerts, actions, house rules, security, write-back, frozen backtest) | 430 passing | `npm test` |
 | Coverage, platform-free core | 98.8% of lines (CI fails below 95%) | `npm run test:coverage` |
 | Panel accessibility (axe-core, every state) | 0 violations | `npm run test:ui` |
 | Replay accessibility (Playwright + axe, WCAG 2.1 A/AA, every screen) | 0 violations | `npm --prefix static/hq run test:replay` |
@@ -273,6 +276,9 @@ Measured on the dev site from the app's own logs (`npm run timings`).
 **Honest limits**
 
 - Most real repeats aren't caught: Study 2's recall is modest, and we publish it with the baselines.
+- On the held-out set (engine frozen) it caught 3 of 5 and raised 3 false alarms in 5:
+  - Missed: *"Android: create a second payment attempt when checkout hangs"* alerted on INC-19 (push notifications) instead of the duplicate-charge guardrail it repeats. *"Speed up incoming payment callbacks"* got only a "related" link to ADR-009, not a warning.
+  - False alarms: *"Improve dashboard readability on smaller screens"* was flagged as conflicting with ADR-007 and INC-12, the same kind of change as the demo's "dashboard colours", which stays quiet. *"Stop duplicate push messages after worker restarts"* fixes INC-19 but was flagged as repeating it: the engine can't yet tell fixing an incident from repeating it. *"Tidy the layout of SMS receipts"* was flagged against PAY-26 (and ADR-012) on vocabulary alone.
 - The workflow gate and Rovo MCP are Forge **Preview** features. The gate runs in company-managed projects only.
 - Teamwork Graph enrichment needs persisted queries registered per app; when they aren't, or TWG errors, answers come from the ledger alone.
 - Rovo needs a Jira or Confluence plan that includes it. MCP tools need a site admin to turn them on.
