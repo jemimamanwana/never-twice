@@ -8,7 +8,7 @@ import { mergeGuardrails } from '../ingest/guardrail';
 import { incidentTypePhrase } from '../shared/payments';
 import type { AlertType, Guardrail, Precedent } from '../shared/types';
 import { termsOf, type Bm25Index } from './bm25';
-import { judge } from './classify';
+import { isRemediation, judge } from './classify';
 import { alertThresholdFor, type EngineSettings } from './settings';
 
 export type WorkItem = {
@@ -253,7 +253,26 @@ export async function checkWorkItem(item: WorkItem, deps: EngineDeps, s: EngineS
     g.push(m);
     groups.set(groupOf(p), g);
   });
-  return [...groups.values()].map(merge).sort((x, y) => TYPE_RANK[y.type] - TYPE_RANK[x.type] || y.score - x.score).slice(0, s.maxAlerts);
+  return [...groups.values()].map((g) => merge(asFix(g, a.text))).sort((x, y) => TYPE_RANK[y.type] - TYPE_RANK[x.type] || y.score - x.score).slice(0, s.maxAlerts);
+}
+
+/**
+ * Work that prevents what an incident did reads like the incident. Judged per incident (over every
+ * word its records matched, since one record may carry the preventive wording and another not):
+ * the repeat warnings become "related", labelled a fix, so the work is shown but never blocked.
+ */
+function asFix(ms: Match[], text: string): Match[] {
+  const repeats = ms.filter((m) => m.type === 'repeat-incident');
+  if (!repeats.length || !isRemediation(text, new Set(repeats.flatMap((m) => m.matchedTerms)))) return ms;
+  return ms.map((m) => {
+    if (m.type !== 'repeat-incident') return m;
+    const ref = m.precedent.docRef ?? 'a past incident';
+    return {
+      ...m, type: 'related' as const,
+      verdict: `This looks like a fix for ${ref}. Check it prevents a repeat rather than bringing one back.`,
+      reasons: [...m.reasons.filter((r) => !r.startsWith('Resembles ')), `Looks like a fix for ${ref}`],
+    };
+  });
 }
 
 /**

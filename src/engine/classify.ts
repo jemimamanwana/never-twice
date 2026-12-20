@@ -113,6 +113,35 @@ export function isAligned(issueText: string, terms: Set<string>): boolean {
   return false;
 }
 
+/**
+ * Words that mean the work prevents what an incident did ("Stop duplicate pushes", "Skip events
+ * already sent", "Reject repeated charges"). Kept narrow on purpose: removal verbs ("remove the
+ * duplicate check") and broad ones ("fix", "verify", "limit") are left out, because they also
+ * appear in work that brings the incident back.
+ */
+const PREVENTIVE = /^(stop\w*|prevent\w*|avoid\w*|de-?dup\w*|reject\w*|suppress\w*|detect\w*)$/i;
+/** "without dedup", "disable deduplication": a preventive word that is itself switched off. */
+const UNDONE = /^(without|no|not|never|skip\w*|disabl\w*|remov\w*|bypass\w*|drop\w*|turn\w*|switch\w*|delet\w*|stop\w*)$/i;
+
+/**
+ * True when the work's wording right before an incident's matched words is preventive: a fix, not a
+ * repeat. A preventive word counts only when nothing right before it undoes it.
+ */
+export function isRemediation(issueText: string, terms: Set<string>): boolean {
+  for (const s of clauses(issueText)) {
+    const words = s.split(/\s+/).map((w) => w.replace(/^[^\w-]+|[^\w-]+$/g, ''));
+    for (let i = 0; i < words.length; i++) {
+      if (!tokenize(words[i]).some((t) => terms.has(t))) continue;
+      for (let j = Math.max(0, i - ALIGN_WINDOW); j <= i; j++) {
+        if (!PREVENTIVE.test(words[j])) continue;
+        const undone = words.slice(Math.max(0, j - 2), j).some((w) => UNDONE.test(w));
+        if (!undone) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export type Verdict =
   | { type: 'conflict'; terms: string[]; rule: Rule }
   | { type: 'aligned'; terms: string[] }
