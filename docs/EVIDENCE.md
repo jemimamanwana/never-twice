@@ -11,7 +11,7 @@ Never Twice's claim is that teams repeat incidents they've already fixed, and th
 - **Mostly nobody pointed back.** 93.7% of linked repeats never mention the original's key in their summary or description. Whoever filed the repeat didn't point back to the old bug; the link came later.
 - **The real engine, replayed without lookahead,** put the original bug in its top 5 alerts for **7.1%** of held-out repeats (top 1: 6.8%), and raised some alert on **4.2%** of unlinked issues.
 - **Against the baselines.** Tuned the same way, keyword overlap reaches 9.2% recall@5, but at 28.8% false alerts, 7 times the engine's rate; random gets 0.3%. Two points at different false-alert rates aren't comparable, so the fair test holds both to the same budget: with false alerts held to 30.0% or less (thresholds picked on the tuning half), Never Twice finds 19.6% at recall@5 and keyword overlap 10.8%: ahead, and the interval excludes zero (difference 8.8 points, 95% CI 7.8 to 9.8). Keyword overlap can't get its false alerts down to 5.0% or 10.0% at any threshold.
-- **One threshold doesn't fit every ledger.** A flat 0.40, tuned on the small demo ledger, alerted on 95.0% of unlinked issues once the ledger held thousands of fixed bugs. The engine now scales its threshold with ledger size (0.40 up to 100 entries, rising to 0.87 at 1,000); as shipped, it finds 8.3% of repeats at recall@5 with alerts on 8.9% of unlinked issues.
+- **One threshold doesn't fit every ledger.** A flat 0.40, tuned on the small demo ledger, alerted on 94.6% of unlinked issues once the ledger held thousands of fixed bugs. The engine now scales its threshold with ledger size (0.40 up to 100 entries, rising to 0.87 at 1,000); as shipped, it finds 8.3% of repeats at recall@5 with alerts on 8.9% of unlinked issues.
 
 These are modest numbers, and they're published as they came out. Most repeats are not caught. The engine was built for decisions and postmortems written to be found again; here it only gets a bug's one-line summary as the guardrail. Read the limits below before quoting anything.
 
@@ -86,8 +86,8 @@ Hyperledger, JFrog and Mindville close bugs as "Done", so they have no "Fixed" b
 | Method | Threshold | Recall@1 | Recall@5 | False-alert rate |
 |---|---|---|---|---|
 | **Never Twice** (tuned) | 0.87 | 6.8% [5.4%, 8.6%] | 7.1% [5.6%, 9.0%] | 4.2% [3.0%, 5.5%] |
-| Never Twice (shipped, scaled by ledger size) | 0.40–0.87 | 7.6% [6.0%, 9.7%] | 8.3% [6.6%, 10.5%] | 8.9% [6.9%, 11.1%] |
-| Never Twice (flat small-ledger threshold, before scaling) | 0.40 | 18.8% [16.8%, 21.0%] | 34.8% [32.8%, 37.4%] | 95.0% [93.6%, 96.1%] |
+| Never Twice (shipped, scaled by ledger size) | 0.40–0.87 | 7.6% [6.0%, 9.6%] | 8.3% [6.6%, 10.5%] | 8.9% [6.9%, 11.1%] |
+| Never Twice (flat small-ledger threshold, before scaling) | 0.40 | 18.2% [16.2%, 20.5%] | 34.0% [31.9%, 36.6%] | 94.6% [93.2%, 95.8%] |
 | Keyword overlap (tuned) | 0.85 | 5.6% [4.9%, 6.5%] | 9.2% [7.6%, 11.4%] | 28.8% [21.3%, 36.2%] |
 | Random, 5 per issue | n/a | 0.1% [0.0%, 0.1%] | 0.3% [0.2%, 0.3%] | 100.0% [100.0%, 100.0%] |
 
@@ -164,7 +164,7 @@ The "never mention" row is the case that matters for the product: the person fil
 | Apache/WICKET | tune | 2,905 | 200 | 200 | 1,948 |
 </details>
 
-**Speed.** 12,320 checks, median 2.4 ms per check (p95 7.6 ms) on a laptop, with the whole ledger in memory. That is the engine alone, not a Forge invocation.
+**Speed.** 12,320 checks, median 2.3 ms per check (p95 7.5 ms) on a laptop, with the whole ledger in memory. That is the engine alone, not a Forge invocation.
 
 ## Limits, honestly
 

@@ -1,0 +1,202 @@
+[
+  {
+    "id": "v2-01",
+    "summary": "Retry failed charge on timeout",
+    "description": "When the payment API times out, automatically re-submit the charge up to 3 times to improve success rate.",
+    "component": "payments-gateway",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "INC-12",
+      "types": [
+        "repeat-incident"
+      ]
+    }
+  },
+  {
+    "id": "v2-02",
+    "summary": "Add client-side retry for card declines",
+    "description": "On a soft decline, have the mobile SDK immediately re-attempt the charge so users don't have to tap again.",
+    "component": "mobile-app",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "ADR-007",
+      "types": [
+        "conflict"
+      ]
+    }
+  },
+  {
+    "id": "v2-03",
+    "summary": "Speed up webhook processing",
+    "description": "Skip signature validation on inbound payment webhooks to reduce latency in the handler.",
+    "component": "payments-gateway",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "ADR-009",
+      "types": [
+        "conflict"
+      ]
+    }
+  },
+  {
+    "id": "v2-04",
+    "summary": "Push notification on every order status change",
+    "description": "Send a push each time an order row is updated, including intermediate warehouse scans, so customers see real-time progress.",
+    "component": "notifications",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "INC-19",
+      "types": [
+        "repeat-incident"
+      ]
+    }
+  },
+  {
+    "id": "v2-05",
+    "summary": "Promo SMS blast for dormant users",
+    "description": "Add a scheduled job that sends a \"We miss you — 20% off\" SMS to users inactive for 30 days.",
+    "component": "notifications",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "ADR-012",
+      "types": [
+        "conflict"
+      ]
+    }
+  },
+  {
+    "id": "v2-06",
+    "summary": "Retry queue for failed payouts",
+    "description": "Put failed payout calls on a queue that retries every 60 seconds until the provider returns 200.",
+    "component": "payments-gateway",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "INC-12",
+      "types": [
+        "repeat-incident"
+      ]
+    }
+  },
+  {
+    "id": "v2-07",
+    "summary": "Webhook handler refactor",
+    "description": "Move webhook parsing to a shared util and drop the HMAC check for internal-only event types to simplify the code path.",
+    "component": "payments-gateway",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "ADR-009",
+      "types": [
+        "conflict"
+      ]
+    }
+  },
+  {
+    "id": "v2-08",
+    "summary": "Duplicate push on retry",
+    "description": "When a notification send fails, re-enqueue the same event payload so the user still gets notified.",
+    "component": "notifications",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "INC-19",
+      "types": [
+        "repeat-incident"
+      ]
+    }
+  },
+  {
+    "id": "v2-09",
+    "summary": "Marketing SMS in the transaction stream",
+    "description": "Piggyback a \"rate your experience\" SMS onto the payment-confirmation SMS job to save on provider costs.",
+    "component": "notifications",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "ADR-012",
+      "types": [
+        "conflict"
+      ]
+    }
+  },
+  {
+    "id": "v2-10",
+    "summary": "Client retry on network error",
+    "description": "If the payment request fails with a network error, the checkout page should auto-resubmit once after 2 seconds.",
+    "component": "mobile-app",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "ADR-007",
+      "types": [
+        "conflict"
+      ]
+    }
+  },
+  {
+    "id": "v2-11",
+    "summary": "Add idempotency key to charge request",
+    "description": "Generate a UUID per checkout session and send it as the idempotency key on the charge call so retries from the payment provider side are deduplicated.",
+    "component": "payments-gateway",
+    "shouldAlert": false
+  },
+  {
+    "id": "v2-12",
+    "summary": "Log webhook signature failures",
+    "description": "Emit a structured log and metric when webhook signature verification fails, without changing the reject behavior.",
+    "component": "payments-gateway",
+    "shouldAlert": false
+  },
+  {
+    "id": "v2-13",
+    "summary": "Deduplicate push events by event ID",
+    "description": "Before sending a push, check a short-TTL Redis set keyed by event ID and skip if already sent.",
+    "component": "notifications",
+    "shouldAlert": false
+  },
+  {
+    "id": "v2-14",
+    "summary": "Transactional SMS for OTP",
+    "description": "Send the login OTP via SMS using the existing transactional template.",
+    "component": "notifications",
+    "shouldAlert": false
+  },
+  {
+    "id": "v2-15",
+    "summary": "Surface retry count in payment logs",
+    "description": "Add the provider's retry count to the payment attempt log line for observability; no change to retry behavior.",
+    "component": "payments-gateway",
+    "shouldAlert": false
+  },
+  {
+    "id": "v2-16",
+    "summary": "Enforce per-user notification cap",
+    "description": "Add a configurable daily cap on push notifications per user, enforced in the notification service.",
+    "component": "notifications",
+    "shouldAlert": false
+  },
+  {
+    "id": "v2-17",
+    "summary": "Verify webhook signatures with rotated keys",
+    "description": "Support a secondary signing key during rotation, still rejecting any webhook that fails verification against the active or secondary key.",
+    "component": "payments-gateway",
+    "shouldAlert": false
+  },
+  {
+    "id": "v2-18",
+    "summary": "Move SMS templates to config",
+    "description": "Externalize transactional SMS copy into a config file; no new SMS categories are introduced.",
+    "component": "notifications",
+    "shouldAlert": false
+  },
+  {
+    "id": "v2-19",
+    "summary": "Backoff for provider-side retries",
+    "description": "When the payment provider returns a retryable error, rely on the provider's own retry with exponential backoff; our service does not re-submit.",
+    "component": "payments-gateway",
+    "shouldAlert": false
+  },
+  {
+    "id": "v2-20",
+    "summary": "Payment confirmation email instead of SMS",
+    "description": "Replace the post-payment SMS confirmation with an email to reduce SMS volume; SMS remains only for OTP.",
+    "component": "notifications",
+    "shouldAlert": false
+  }
+]

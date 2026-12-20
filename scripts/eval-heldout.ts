@@ -17,7 +17,9 @@ const DIR = join(__dirname, '..', 'eval', 'heldout');
 const FILE = join(__dirname, '..', 'eval', 'heldout.json');
 
 export function loadCases(dir = DIR, file: string | null = dir === DIR ? FILE : null): HeldOutCase[] {
-  const paths = [...readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => join(dir, f)), ...(file && existsSync(file) ? [file] : [])];
+  const inDir = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => join(dir, f)) : [];
+  if (file && !existsSync(file) && dir !== DIR) throw new Error(`No such file: ${file}`);
+  const paths = [...inDir, ...(file && existsSync(file) ? [file] : [])];
   const cases = paths.flatMap((f) => {
     const v = JSON.parse(readFileSync(f, 'utf8'));
     return (Array.isArray(v) ? v : [v]) as HeldOutCase[];
@@ -54,7 +56,10 @@ export async function runHeldOut(cases = loadCases()) {
 }
 
 if (require.main === module) {
-  const cases = loadCases();
+  // npm run eval:heldout -- --file eval/heldout-v2.json scores just that file.
+  const at = process.argv.indexOf('--file');
+  const only = at > 0 ? process.argv[at + 1] : undefined;
+  const cases = only ? loadCases(join(__dirname, '..', 'eval', '.none'), only) : loadCases();
   if (!cases.length) {
     console.log('No held-out cases yet. Copy eval/heldout.template.json to eval/heldout.json and fill it in (see eval/heldout/README.md).');
     process.exit(0);
