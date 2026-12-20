@@ -25,6 +25,8 @@ type PanelAlert = {
   guardrail?: { incident: string; severity?: string; impact?: string; owner: string[]; incidentTypes: string[] };
   /** A sev-1 guardrail with approvers configured: only approvers can sign it off. */
   needsSignoff?: boolean;
+  /** A sev-1 guardrail on a site with no approvers named: anyone may sign off, and the card says so. */
+  openSignoff?: boolean;
   signoff?: { requestedAt: string };
   precedent: Card;
   deciders: Person[];
@@ -212,6 +214,9 @@ function AlertCard({ a, busy, act, auth }: { a: PanelAlert; busy: Busy; act: Act
           {g?.incident ?? 'This'} is a sev-1 guardrail: it needs sign-off from {roles}.
           {a.signoff ? ` Sign-off requested ${date(a.signoff.requestedAt)}.` : ''}
         </p>
+      ) : null}
+      {a.state === 'open' && a.openSignoff && !locked ? (
+        <p className="hint caution" role="note">{say.openSignoff(g?.incident ?? doc)}</p>
       ) : null}
 
       {mode === 'ack' ? (

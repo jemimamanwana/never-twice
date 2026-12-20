@@ -3,7 +3,7 @@
 import { panelOrder, type StoredAlert } from '../alerts/service';
 import { refOf, sourceLabel } from '../engine/engine';
 import { incidentTypeLabel, incidentTypesOf } from '../shared/payments';
-import { needsSignoff, rolesOf, type Approver } from '../signoff/policy';
+import { needsSignoff, openSignoff, rolesOf, type Approver } from '../signoff/policy';
 import type { Guardrail, Precedent } from '../shared/types';
 
 export type Person = { name: string; avatarUrl?: string };
@@ -48,7 +48,7 @@ export function panelView(o: {
         const g = o.guardrails.get(a.id);
         return {
           id: a.id, type: a.type, score: a.score, verdict: a.verdict, reasons: a.reasons, state: a.state, resolution: a.resolution,
-          guardrail: guardrailCard(g), needsSignoff: needsSignoff(g, o.approvers), signoff: a.signoff ? { requestedAt: a.signoff.requestedAt } : undefined,
+          guardrail: guardrailCard(g), needsSignoff: needsSignoff(g, o.approvers), openSignoff: openSignoff(g, o.approvers), signoff: a.signoff ? { requestedAt: a.signoff.requestedAt } : undefined,
           precedent: card(p),
           deciders: o.deciders.get(p.id) ?? [],
           goals: (o.goals?.get(p.id) ?? []).map((x) => ({ name: x.name, url: x.url })),

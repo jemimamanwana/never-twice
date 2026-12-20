@@ -185,7 +185,9 @@ function ApproversForm() {
           </tbody>
         </table>
       ) : (
-        <p style={{ marginTop: 0 }}>No approvers yet, so anyone can sign off a guardrail (with a written reason).</p>
+        <p role="note" style={{ marginTop: 0, padding: '8px 12px', borderRadius: 4, background: token('color.background.warning', '#FFF7D6'), color: token('color.text.warning', '#7F5F01') }}>
+          <strong>No sev-1 approvers are set.</strong> Until you name some, anyone who can edit a work item can acknowledge or override a sev-1 guardrail with a written reason, or dismiss it. Separation of duties still holds: nobody can sign off a guardrail they own, or work they reported or are assigned. Name approvers before you rely on Never Twice for real payments work.
+        </p>
       )}
       <datalist id="approver-roles">{ROLES.map((r) => <option key={r} value={r} />)}</datalist>
       <div style={{ display: 'flex', alignItems: 'end', gap: 8, flexWrap: 'wrap' }}>
