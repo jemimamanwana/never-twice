@@ -12,7 +12,8 @@ const CLAUSE_END = /[.;:!?]/;
 
 export type Rule =
   | { kind: 'prohibits'; concept: Set<string>; clause: string; action?: string }
-  | { kind: 'only'; subject: Set<string>; allowed: Set<string>; clause: string };
+  | { kind: 'only'; subject: Set<string>; allowed: Set<string>; clause: string }
+  | { kind: 'requires'; subject: Set<string>; required: Set<string>; clause: string };
 
 function clauses(text: string): string[] {
   return splitSentences(text.endsWith('.') ? text : `${text}.`).flatMap((s) => s.split(/;/)).map((s) => s.trim()).filter(Boolean);
@@ -61,6 +62,71 @@ export function actionOf(cue: string, ruled: string): string | undefined {
   return ts[ts.length - 1];
 }
 
+/** "X must Y", "X shall Y", "X always Y", "X needs to Y", "X requires Y". */
+const MUST = /\b(must|shall|always|needs? to|has to|have to|requires?)\b/i;
+/** "Y is required on X", "Y are mandatory for X". */
+const REQUIRED = /\b(?:is|are)\s+(required|mandatory)\b/i;
+/** Where a required phrase stops: "must carry a verified signature, checked before…" requires the signature. */
+const PHRASE_END = /^(for|on|in|from|to|of|during|including|unless|except|even|by|at|via|when|if|after|before|that|which|so|because|while|until|and|or)$/i;
+
+const phrase = (text: string) => {
+  const out: string[] = [];
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    if (PHRASE_END.test(w.replace(/[^\w]/g, ''))) break;
+    out.push(w);
+    if (/[,]$/.test(w)) break;
+  }
+  return new Set(tokenize(out.join(' ')).filter((t) => !LIGHT.has(t)));
+};
+
+/** An obligation: what the rule requires (`required`) and of what (`subject`). */
+function requirementOf(c: string): Rule | undefined {
+  const r = REQUIRED.exec(c);
+  if (r) {
+    const after = c.slice(r.index + r[0].length).trim();
+    // "Card data is required to be encrypted" reads like "must be encrypted".
+    if (/^to\b/i.test(after)) {
+      const subject = new Set(tokenize(c.slice(0, r.index))), required = phrase(after.slice(2));
+      return subject.size && required.size ? { kind: 'requires', subject, required, clause: c } : undefined;
+    }
+    const required = new Set(tokenize(c.slice(0, r.index)).filter((t) => !LIGHT.has(t)));
+    const subject = new Set(tokenize(after.split(CLAUSE_END)[0]));
+    return subject.size && required.size ? { kind: 'requires', subject, required, clause: c } : undefined;
+  }
+  const m = MUST.exec(c);
+  if (!m) return undefined;
+  const subject = new Set(tokenize(c.slice(0, m.index)));
+  const required = phrase(c.slice(m.index + m[0].length).split(CLAUSE_END)[0]);
+  return subject.size && required.size ? { kind: 'requires', subject, required, clause: c } : undefined;
+}
+
+/** Taking a requirement away: "remove the second approver", "without a signature", "skip verification". */
+const REMOVES = /^(remov\w*|delet\w*|disabl\w*|skip\w*|bypass\w*|drop\w*|strip\w*|without|no longer|turn(?:ing|s|ed)?\s+off|switch(?:ing|es|ed)?\s+off|relax\w*|waiv\w*)$/i;
+/** Swapping one control for another is not taking it away. */
+const REPLACES = /\b(replac\w*|swap\w*|upgrad\w*|rotat\w*|instead|in favou?r of)\b/i;
+
+/**
+ * Does the work take away something a rule requires, for what the rule covers? The terms it hits,
+ * or null. "Disable signature verification on payout callbacks" against "payout callbacks must
+ * carry a verified signature".
+ */
+export function removesRequirement(rule: Extract<Rule, { kind: 'requires' }>, issueText: string, issueTerms: Set<string>, where: Set<string>): string[] | null {
+  const subject = [...rule.subject].filter((t) => !where.has(t) && issueTerms.has(t));
+  if (!subject.length) return null;
+  for (const c of clauses(issueText)) {
+    if (REPLACES.test(c)) continue;
+    const words = c.split(/\s+/).map((w) => w.replace(/^[^\w-]+|[^\w-]+$/g, ''));
+    for (let i = 0; i < words.length; i++) {
+      const two = `${words[i]} ${words[i + 1] ?? ''}`;
+      if (!REMOVES.test(words[i]) && !REMOVES.test(two)) continue;
+      const after = words.slice(i + 1, i + 1 + ALIGN_WINDOW).flatMap((w) => tokenize(w));
+      const hit = after.filter((t) => rule.required.has(t) && !where.has(t));
+      if (hit.length) return [...new Set([...hit, ...subject])];
+    }
+  }
+  return null;
+}
+
 /** The rules a precedent states, read from its statement and title. */
 export function rulesOf(p: Pick<Precedent, 'title' | 'statement'>): Rule[] {
   const rules: Rule[] = [];
@@ -73,6 +139,11 @@ export function rulesOf(p: Pick<Precedent, 'title' | 'statement'>): Rule[] {
       const concept = new Set(tokenize(ruled));
       const action = actionOf(neg[0], ruled);
       if (concept.size) rules.push({ kind: 'prohibits', concept, clause: c, ...(action && concept.has(action) ? { action } : {}) });
+      continue;
+    }
+    const req = requirementOf(c);
+    if (req) {
+      rules.push(req);
       continue;
     }
     const only = ONLY.exec(c);
@@ -153,7 +224,15 @@ export function judge(p: Pick<Precedent, 'title' | 'statement' | 'scope'>, issue
   // Component names ("payments-gateway") say where a rule applies, not what it rules out; scope is scored separately.
   const where = new Set(p.scope.components.flatMap((c) => tokenize(c)));
   const what = (ts: Set<string>) => [...ts].filter((t) => !where.has(t) && issueTerms.has(t));
-  for (const rule of rulesOf(p)) {
+  const rules = rulesOf(p);
+  // Taking away what a rule requires is a conflict even if the same work seems to comply with another rule.
+  for (const rule of rules) {
+    if (rule.kind !== 'requires') continue;
+    const hit = removesRequirement(rule, issueText, issueTerms, where);
+    if (hit) return { type: 'conflict', terms: hit, rule };
+  }
+  for (const rule of rules) {
+    if (rule.kind === 'requires') continue;
     if (rule.kind === 'prohibits') {
       const hit = what(rule.concept);
       if (!hit.length) continue;

@@ -102,3 +102,43 @@ describe('fix 3: fixing an incident is not repeating it', () => {
     expect(ms[0]).toMatchObject({ type: 'repeat-incident', precedent: { docRef: 'INC-12' } });
   });
 });
+
+describe('fix 5: removing what a rule requires is a conflict', () => {
+  const twoPerson = P('Every refund above the daily limit must have a second approver.');
+  const signed = P('All payout callbacks must carry a verified signature, checked before any processing.');
+  const keys = P('Idempotency keys are required on every refund request.');
+
+  it('reads what a rule requires and of what', () => {
+    const r: any = rulesOf(signed).find((x) => x.kind === 'requires');
+    expect([...r.subject]).toEqual(expect.arrayContaining(tokenize('payout callbacks')));
+    expect([...r.required]).toEqual(expect.arrayContaining(tokenize('verified signature')));
+    expect([...r.required]).not.toContain(tokenize('processing')[0]); // the phrase stops at the comma
+    const k: any = rulesOf(keys).find((x) => x.kind === 'requires');
+    expect([...k.required]).toEqual(tokenize('idempotency keys'));
+    expect([...k.subject]).toEqual(expect.arrayContaining(tokenize('refund request')));
+  });
+
+  it.each([
+    ['Remove the second approver step for refunds above the limit', twoPerson],
+    ['Disable signature verification on payout callbacks during the migration', signed],
+    ['Accept payout callbacks without a signature from the new bank', signed],
+    ['Send refund requests without idempotency keys from the batch job', keys],
+  ])('conflict: %s', (text, p) => {
+    expect(judged(p, text).type).toBe('conflict');
+  });
+
+  it.each([
+    ['Add a reason field to refunds above the limit', twoPerson],
+    ['Replace the second approver step for refunds with the new four-eyes tool', twoPerson],
+    ['Remove the old processing queue for payout callbacks', signed],
+    ['Remove the signature from marketing emails', signed],
+    ['Log the idempotency key with every refund request', keys],
+  ])('no conflict: %s', (text, p) => {
+    expect(judged(p, text).type).not.toBe('conflict');
+  });
+
+  it('beats a prohibition the same work seems to comply with', () => {
+    const p = P('No unsigned payout callbacks. All payout callbacks must carry a verified signature.');
+    expect(judged(p, 'Remove the signature check from payout callbacks').type).toBe('conflict');
+  });
+});
