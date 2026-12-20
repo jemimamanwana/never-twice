@@ -100,6 +100,21 @@ export const actions = {
     'Open the Never Twice panel on the work item and use “Request sign-off”, or ask an approver to override it there.',
 } as const;
 
+/**
+ * Who may approve an exception, as the actions tell the agent. The deciders of a guardrail wrote it;
+ * they are not its approvers. Mirrors the panel's rule (src/signoff/policy.ts).
+ */
+export const exceptionRule = {
+  approvers: (ref: string, who: string) =>
+    `${ref} is a sev-1 guardrail. An exception needs sign-off from ${who}, from the approver list in Never Twice settings. ` +
+    'The people who decided it are not its approvers.',
+  noApprovers: (ref: string) =>
+    `${ref} is a sev-1 guardrail, but no approvers are set in Never Twice settings, so anyone may sign off with a written reason.`,
+  anyone: (ref: string) =>
+    `${ref} needs no named approver: anyone who can edit the work item may acknowledge or override it with a written reason.`,
+  notSelf: (owners: string) => ` Nobody who caused or owns the incident (${owners}, or the work item’s reporter or assignee) may sign it off.`,
+} as const;
+
 // ---------- Bitbucket merge check ----------
 
 export const merge = {

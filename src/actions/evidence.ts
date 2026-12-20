@@ -2,6 +2,7 @@
 // summarised from the same evidence pack HQ exports. Platform-free; the Forge wrapper supplies the
 // viewer's history. The agent gets a short summary plus where to download the signed pack; the pack
 // itself (Markdown + JSON + SHA-256) is downloaded from HQ so the file comes from the app, not the chat.
+import { exceptionRuleFor, type Approver } from '../signoff/policy';
 import { formatDate } from '../engine/engine';
 import { buildPack, type Pack, type PackInput, type PackScope } from '../evidence/pack';
 import { ActionError } from './core';
@@ -42,7 +43,7 @@ export function hqEvidenceUrl(hqUrl: string, req: EvidenceRequest): string {
 const MAX = 10;
 
 /** The pack, cut to what the agent should say: receipts, counts, and who approved each exception. */
-export function evidenceSummary(pack: Pack, req: EvidenceRequest, hqUrl: string) {
+export function evidenceSummary(pack: Pack, req: EvidenceRequest, hqUrl: string, approvers: Approver[] = []) {
   const onIssue = <T extends { issueKey: string }>(xs: T[]) => (req.issueKey ? xs.filter((x) => x.issueKey === req.issueKey) : xs);
   const guardrails = pack.data.guardrails
     .map((g) => ({ g, operation: onIssue(g.operation), exceptions: onIssue(g.exceptions) }))
@@ -66,6 +67,8 @@ export function evidenceSummary(pack: Pack, req: EvidenceRequest, hqUrl: string)
         ...(e.reason ? { reason: e.reason } : {}), ...(e.note ? { note: e.note } : {}),
       })),
       ...(exceptions.length > MAX ? { moreExceptions: exceptions.length - MAX } : {}),
+      // Who may approve the next exception: the settings' approver list, not the deciders above.
+      exception: exceptionRuleFor(g.incident?.id ?? g.ref, g.incident?.severity, approvers, g.incident?.owner ?? []),
     }));
   const download = hqEvidenceUrl(hqUrl, req);
   if (!guardrails.length) {
@@ -87,7 +90,7 @@ export function evidenceSummary(pack: Pack, req: EvidenceRequest, hqUrl: string)
   };
 }
 
-export function prepareEvidence(input: { ref?: unknown; issueKey?: unknown; from?: unknown; to?: unknown }, history: Omit<PackInput, 'scope'>, hqUrl: string) {
+export function prepareEvidence(input: { ref?: unknown; issueKey?: unknown; from?: unknown; to?: unknown }, history: Omit<PackInput, 'scope'>, hqUrl: string, approvers: Approver[] = []) {
   const req = evidenceRequest(input, history.now);
   let pack: Pack;
   try {
@@ -96,5 +99,5 @@ export function prepareEvidence(input: { ref?: unknown; issueKey?: unknown; from
     // buildPack's only expected failure: the guardrail doesn't exist or the caller can't open it.
     throw new ActionError(e instanceof Error ? `${e.message}. Check the reference, e.g. ADR-007 or INC-12.` : 'No such guardrail.');
   }
-  return evidenceSummary(pack, req, hqUrl);
+  return evidenceSummary(pack, req, hqUrl, approvers);
 }

@@ -15,6 +15,8 @@ import { NO_TWG, issueAri, pageAri, type Twg, type TwgGoal, type TwgTarget } fro
 import { docRefs, shortTitle, tokenize } from '../shared/text';
 import { actions as say } from '../shared/copy';
 import type { Precedent, PrecedentStatus } from '../shared/types';
+import { mergeGuardrails } from '../ingest/guardrail';
+import { exceptionRuleFor, type Approver } from '../signoff/policy';
 
 export interface ActionDeps {
   engine: EngineDeps;
@@ -29,6 +31,8 @@ export interface ActionDeps {
   twg?: Twg;
   cloudId?: string;
   now?: Date;
+  /** The approver list from Never Twice settings: who may approve an exception to a sev-1 guardrail. */
+  approvers?: Approver[];
 }
 
 export class ActionError extends Error {}
@@ -147,13 +151,23 @@ export async function searchDecisions(input: { query?: unknown; project?: unknow
 
 // ---------- check-precedent ----------
 
-function explain(m: Match) {
+/**
+ * Who may approve an exception to a card's guardrail. The same merged guardrail the panel and the
+ * gate use, so the agent never answers differently from the button that enforces it.
+ */
+function exceptionOf(m: Match, approvers: Approver[]) {
+  const g = mergeGuardrails([m.precedent, ...(m.supporting ?? []).map((s) => s.precedent)].map((p) => p.guardrail));
+  return exceptionRuleFor(g?.incident ?? refOf(m.precedent), g?.severity, approvers, g?.owner.names ?? []);
+}
+
+function explain(m: Match, approvers: Approver[] = []) {
   return {
     type: m.type,
     verdict: m.verdict,
     ...cite(m.precedent),
     reasons: m.reasons,
     ...(m.supporting?.length ? { supporting: m.supporting.map((s) => ({ type: s.type, ...cite(s.precedent) })) } : {}),
+    exception: exceptionOf(m, approvers),
   };
 }
 
@@ -178,7 +192,7 @@ export async function checkPrecedent(input: { issueKey?: unknown; text?: unknown
   const checked = key || 'the described work';
   if (!shown.length) return { checked, alerts: 0, message: say.nothingFound(checked) };
   const goals = await goalsFor(shown.map((m) => ({ id: m.precedent.id, ps: [m.precedent, ...(m.supporting ?? []).map((x) => x.precedent)] })), deps);
-  return { checked, alerts: shown.length, results: shown.map((m) => ({ ...explain(m), ...withGoals(goals, m.precedent.id) })) };
+  return { checked, alerts: shown.length, results: shown.map((m) => ({ ...explain(m, deps.approvers), ...withGoals(goals, m.precedent.id) })) };
 }
 
 // ---------- record-decision ----------

@@ -18,9 +18,9 @@ import { ActionError, checkPrecedent, guardrailContext, explainWhy, recordDecisi
 
 async function deps(context?: any): Promise<ActionDeps> {
   const { twg, cloudId } = twgFor(context);
-  const scope = await loadScope();
+  const [scope, approvers] = await Promise.all([loadScope(), loadApprovers()]);
   return {
-    engine: makeEngineDeps(), ledger: ledgerStore(), settings: await loadSettings(),
+    engine: makeEngineDeps(), ledger: ledgerStore(), settings: await loadSettings(), approvers,
     // House rule: out-of-scope projects are never read, not even when the agent names an issue.
     visible: userVisibility(), getIssue: scopedIssueReader(scope, issueAsUser), getComments: async (k) => (await scopedIssueReader(scope, commentsAsUser)(k)) ?? [], twg, cloudId,
   };
@@ -113,6 +113,7 @@ export const prepareEvidenceAction = (payload: any, context: any) =>
       { ref: payload?.ref, issueKey: payload?.issueKey || (payload?.ref || payload?.from ? undefined : contextIssue(payload)), from: payload?.from, to: payload?.to },
       { ...h, site, generatedBy: { accountId, ...(name ? { name } : {}) } },
       hq,
+      await loadApprovers(),
     );
     // One guardrail: add the work and people around it (ledger, plus Teamwork Graph when it answers).
     if ('guardrails' in out && out.guardrails?.length === 1) {
