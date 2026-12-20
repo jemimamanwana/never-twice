@@ -18,10 +18,23 @@ function clauses(text: string): string[] {
   return splitSentences(text.endsWith('.') ? text : `${text}.`).flatMap((s) => s.split(/;/)).map((s) => s.trim()).filter(Boolean);
 }
 
+/**
+ * A document reference inside a rule is a citation, not part of what the rule allows or forbids:
+ * "SMS is transactional only (ADR-012)" restates ADR-012; it doesn't restrict SMS to "adr".
+ * Removes "(ADR-012)", "(see INC-12, PAY-7)" and bare "ADR-012"-style keys before a rule is read.
+ */
+export const withoutCitations = (clause: string) =>
+  clause
+    .replace(/\(\s*(?:see\s+|per\s+|cf\.?\s+)?[A-Z][A-Z0-9]+-\d+(?:\s*[,/&]\s*[A-Z][A-Z0-9]+-\d+)*\s*\)/g, ' ')
+    .replace(/\b[A-Z][A-Z0-9]+-\d+\b/g, ' ')
+    .replace(/\s+([.,;:!?])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
 /** The rules a precedent states, read from its statement and title. */
 export function rulesOf(p: Pick<Precedent, 'title' | 'statement'>): Rule[] {
   const rules: Rule[] = [];
-  for (const c of [...clauses(p.statement), ...clauses(p.title)]) {
+  for (const c of [...clauses(p.statement), ...clauses(p.title)].map(withoutCitations).filter(Boolean)) {
     const neg = PROHIBITION.exec(c);
     if (neg) {
       const rest = c.slice(neg.index + neg[0].length);
