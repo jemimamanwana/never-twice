@@ -193,7 +193,7 @@ The seed and held-out evals are small and written by us, so we also replayed rea
 - **Repeats are real.** Of 488,260 fixed bugs across 16 public Jira instances (2,686,282 issues), 6.2% came back as a duplicate, regression, caused bug or reopen (95% CI 5.3–7.1%; 9.3% counting "relates to" links). The median one came back in 11 days, and 93.7% of linked repeats never mention the original bug.
 - **Would Never Twice have caught them?** Every fixed bug became a guardrail the moment it was fixed, and each repeat was checked against only the bugs fixed before it was filed. On 20 held-out projects (3,117 repeats), at a threshold of 0.87 tuned on the other 20, the original bug was in the top 5 alerts for 7.1% of repeats (95% CI 5.6–9.0%), with alerts on 4.2% of unlinked issues.
 - **Baselines.** With false alerts held to 30% for both, Never Twice finds 19.6% of repeats against 10.8% for keyword overlap, 8.8 points ahead (95% CI 7.8–9.8). Random picks get 0.3%.
-- **What we learned.** Most repeats are not caught: a one-line bug summary is thin material for a guardrail, and real postmortems say much more. And one threshold doesn't fit every ledger: a flat 0.40, tuned on the small demo ledger, alerted on 95.0% of unlinked issues once the ledger held thousands of entries. The threshold now rises with ledger size, from 0.40 up to 100 entries to 0.87 at 1,000; as shipped, the engine finds 8.3% of repeats with alerts on 8.9% of unlinked issues.
+- **What we learned.** Most repeats are not caught: a one-line bug summary is thin material for a guardrail, and real postmortems say much more. And one threshold doesn't fit every ledger: a flat 0.40, tuned on the small demo ledger, alerted on 94.6% of unlinked issues once the ledger held thousands of entries. The threshold now rises with ledger size, from 0.40 up to 100 entries to 0.87 at 1,000; as shipped, the engine finds 8.3% of repeats with alerts on 8.9% of unlinked issues.
 <!-- evidence:end -->
 
 ![Recall against false alerts](docs/evidence/tradeoff.svg)
@@ -223,7 +223,14 @@ How we got there, honestly: the first run caught 8/10. The two misses led to thr
 | Should NOT alert | **3 / 5 false positives** |
 | Precision | **50%** (3 right of 6 alerted) |
 
-Next to the seed eval's 10/10 and 0/10, this is the number to believe for wording the engine hasn't seen. Run once on 20 Dec 2026, with no engine change before or after; the misses and false positives are listed under **Honest limits** below. The ten cases are now spent: any engine change made after reading them gets tested on a new set.
+Next to the seed eval's 10/10 and 0/10, this is the number to believe for wording the engine hasn't seen. Run once on 20 Dec 2026, with no engine change before it; the misses and false positives are listed under **Honest limits** below.
+
+**What happened next.** We traced each failure to its cause and changed the engine for the general cases behind them (not the ten sentences): a citation like "(ADR-012)" was read as part of a rule; one shared noun ("dashboard cards") was enough for a conflict; a fix for an incident read as a repeat of it; and taking away something a rule requires ("remove the signature check") wasn't recognised. Because the changes were made after reading these cases, the set is retired to a regression test ([`test/heldout-v1.test.ts`](test/heldout-v1.test.ts)) and gives no score. A second set, written independently, is run once and reported here:
+
+| Set (held-out v2, written after the changes) | Result |
+|---|---|
+| Should alert | _pending: being written by someone who hasn't seen the engine_ |
+| Should NOT alert | _pending_ |
 
 ### Tests, coverage and accessibility
 
@@ -276,9 +283,10 @@ Measured on the dev site from the app's own logs (`npm run timings`).
 **Honest limits**
 
 - Most real repeats aren't caught: Study 2's recall is modest, and we publish it with the baselines.
-- On the held-out set (engine frozen) it caught 3 of 5 and raised 3 false alarms in 5:
+- On the first held-out set, against the engine as frozen then, it caught 3 of 5 and raised 3 false alarms in 5. Engine v2 addresses the general causes; the independent v2 set shows whether that held:
   - Missed: *"Android: create a second payment attempt when checkout hangs"* alerted on INC-19 (push notifications) instead of the duplicate-charge guardrail it repeats. *"Speed up incoming payment callbacks"* got only a "related" link to ADR-009, not a warning.
   - False alarms: *"Improve dashboard readability on smaller screens"* was flagged as conflicting with ADR-007 and INC-12, the same kind of change as the demo's "dashboard colours", which stays quiet. *"Stop duplicate push messages after worker restarts"* fixes INC-19 but was flagged as repeating it: the engine can't yet tell fixing an incident from repeating it. *"Tidy the layout of SMS receipts"* was flagged against PAY-26 (and ADR-012) on vocabulary alone.
+- Still open: the engine has no payments vocabulary for actions, so "a second payment attempt" or "the request times out" isn't read as a retry or a timeout. We didn't add one before the deadline: it would raise false alarms, and the backtest (general software bugs) can't measure it.
 - The workflow gate and Rovo MCP are Forge **Preview** features. The gate runs in company-managed projects only.
 - Teamwork Graph enrichment needs persisted queries registered per app; when they aren't, or TWG errors, answers come from the ledger alone.
 - Rovo needs a Jira or Confluence plan that includes it. MCP tools need a site admin to turn them on.
