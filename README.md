@@ -320,7 +320,7 @@ We measure these rather than hide them, and the product is built so none of them
 *Matching accuracy*
 
 - **Recall on real history is modest.** Study 2 measures it on public Jira data and publishes it next to the baselines it beats.
-- **False blocks share one cause: observing an action reads as doing it.** On the independent sets, most safe items that were blocked name a guarded action while *testing, monitoring, logging, refactoring or removing* it. Examples: "surface retry count in payment logs", "remove implicit payment retry from the mobile layer". The engine reads the action itself and not yet the intent around it. That is the top item on the roadmap: an intent layer that tells *doing* apart from *watching, testing or undoing*.
+- **False blocks share one cause: observing an action reads as doing it.** On the independent sets, most safe items that were blocked name a guarded action while *testing, monitoring, logging, refactoring or removing* it. Examples: "surface retry count in payment logs", "remove implicit payment retry from the mobile layer". The engine reads the action itself and not yet the intent around it. That is the top item on the roadmap: an intent layer that tells *doing* apart from *watching, testing or undoing* (see **What's next**).
 - **Misses use other words.** The engine has no payments vocabulary for actions yet, so "reprocess declined payments on resume" or "a second payment attempt" isn't read as a retry. We left this out before the deadline because it would add false alarms, and the backtest (general software bugs) can't measure it.
 - **Engine v3** was a general rule set for these false blocks. It tied engine v2 on a sealed set, so it stays unshipped (see Held-out v3). The engine is frozen for submission.
 
@@ -351,6 +351,10 @@ We measure these rather than hide them, and the product is built so none of them
 - The Incident Desk is a classic-dashboard gadget; Atlassian plans to retire that module by May 2027.
 - Live updates don't cover Bitbucket merge blocks (a separate app).
 - The ledger lives in Forge storage per installation; there is no cross-site memory.
+
+## What's next
+
+- **Engine v4: a hybrid engine that reads intent.** Semantic retrieval and an intent classifier added in front of today's deterministic engine, to tell doing an action apart from monitoring, testing or undoing it. A model can only lift a block or ask for human review; it never blocks work by itself. v4 ships only if it cuts false blocks by at least half on a new sealed set, with no loss of real detection. It's a proposal, not yet built: [`docs/ROADMAP-v4.md`](docs/ROADMAP-v4.md).
 
 ## Run it
 
