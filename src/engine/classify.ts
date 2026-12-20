@@ -19,6 +19,24 @@ function clauses(text: string): string[] {
   return splitSentences(text.endsWith('.') ? text : `${text}.`).flatMap((s) => s.split(/;/)).map((s) => s.trim()).filter(Boolean);
 }
 
+type ReadClause = { text: string; raw: string[]; clean: string[]; toks: string[][] };
+let lastText: string | undefined;
+let lastRead: ReadClause[] = [];
+
+/**
+ * A work item's clauses, split into words and tokenised once. Every candidate in one check is judged
+ * against the same text, so this is the hot path; a one-entry cache is enough.
+ */
+function readText(text: string): ReadClause[] {
+  if (text === lastText) return lastRead;
+  lastRead = clauses(text).map((c) => {
+    const raw = c.split(/\s+/);
+    return { text: c, raw, clean: raw.map((w) => w.replace(/^[^\w-]+|[^\w-]+$/g, '')), toks: raw.map((w) => tokenize(w)) };
+  });
+  lastText = text;
+  return lastRead;
+}
+
 /**
  * A document reference inside a rule is a citation, not part of what the rule allows or forbids:
  * "SMS is transactional only (ADR-012)" restates ADR-012; it doesn't restrict SMS to "adr".
@@ -113,13 +131,12 @@ const REPLACES = /\b(replac\w*|swap\w*|upgrad\w*|rotat\w*|instead|in favou?r of)
 export function removesRequirement(rule: Extract<Rule, { kind: 'requires' }>, issueText: string, issueTerms: Set<string>, where: Set<string>): string[] | null {
   const subject = [...rule.subject].filter((t) => !where.has(t) && issueTerms.has(t));
   if (!subject.length) return null;
-  for (const c of clauses(issueText)) {
+  for (const { text: c, clean: words, toks } of readText(issueText)) {
     if (REPLACES.test(c)) continue;
-    const words = c.split(/\s+/).map((w) => w.replace(/^[^\w-]+|[^\w-]+$/g, ''));
     for (let i = 0; i < words.length; i++) {
       const two = `${words[i]} ${words[i + 1] ?? ''}`;
       if (!REMOVES.test(words[i]) && !REMOVES.test(two)) continue;
-      const after = words.slice(i + 1, i + 1 + ALIGN_WINDOW).flatMap((w) => tokenize(w));
+      const after = toks.slice(i + 1, i + 1 + ALIGN_WINDOW).flat();
       const hit = after.filter((t) => rule.required.has(t) && !where.has(t));
       if (hit.length) return [...new Set([...hit, ...subject])];
     }
@@ -127,8 +144,26 @@ export function removesRequirement(rule: Extract<Rule, { kind: 'requires' }>, is
   return null;
 }
 
+/**
+ * Parsed rules by precedent text. Rules depend only on the title and statement, and the same few
+ * hundred precedents are judged against every work item, so parsing them once matters (the backtest
+ * judges thousands of candidates per project). Bounded: cleared when it grows past the cap.
+ */
+const RULE_CACHE = new Map<string, Rule[]>();
+const RULE_CACHE_MAX = 20_000;
+
 /** The rules a precedent states, read from its statement and title. */
 export function rulesOf(p: Pick<Precedent, 'title' | 'statement'>): Rule[] {
+  const key = `${p.title}\u0000${p.statement}`;
+  const hit = RULE_CACHE.get(key);
+  if (hit) return hit;
+  const rules = parseRules(p);
+  if (RULE_CACHE.size >= RULE_CACHE_MAX) RULE_CACHE.clear();
+  RULE_CACHE.set(key, rules);
+  return rules;
+}
+
+function parseRules(p: Pick<Precedent, 'title' | 'statement'>): Rule[] {
   const rules: Rule[] = [];
   for (const c of [...clauses(p.statement), ...clauses(p.title)].map(withoutCitations).filter(Boolean)) {
     const neg = PROHIBITION.exec(c);
@@ -171,10 +206,9 @@ const ALIGN_WINDOW = 4;
 
 /** True when the issue's own wording around `terms` already complies with the rule. */
 export function isAligned(issueText: string, terms: Set<string>): boolean {
-  for (const s of clauses(issueText)) {
-    const words = s.split(/\s+/);
+  for (const { raw: words, toks } of readText(issueText)) {
     for (let i = 0; i < words.length; i++) {
-      if (!tokenize(words[i]).some((t) => terms.has(t))) continue;
+      if (!toks[i].some((t) => terms.has(t))) continue;
       const before = words.slice(Math.max(0, i - ALIGN_WINDOW), i).join(' ');
       if (ALIGNED.test(before)) return true;
       // "No card data", "never on timeout": a bare negation right before the concept word.
@@ -199,10 +233,9 @@ const UNDONE = /^(without|no|not|never|skip\w*|disabl\w*|remov\w*|bypass\w*|drop
  * repeat. A preventive word counts only when nothing right before it undoes it.
  */
 export function isRemediation(issueText: string, terms: Set<string>): boolean {
-  for (const s of clauses(issueText)) {
-    const words = s.split(/\s+/).map((w) => w.replace(/^[^\w-]+|[^\w-]+$/g, ''));
+  for (const { clean: words, toks } of readText(issueText)) {
     for (let i = 0; i < words.length; i++) {
-      if (!tokenize(words[i]).some((t) => terms.has(t))) continue;
+      if (!toks[i].some((t) => terms.has(t))) continue;
       for (let j = Math.max(0, i - ALIGN_WINDOW); j <= i; j++) {
         if (!PREVENTIVE.test(words[j])) continue;
         const undone = words.slice(Math.max(0, j - 2), j).some((w) => UNDONE.test(w));
