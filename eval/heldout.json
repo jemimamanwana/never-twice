@@ -1,0 +1,102 @@
+[
+  {
+    "id": "h01",
+    "summary": "Checkout: resubmit card charge if processor stops responding",
+    "description": "After ten seconds without a response, send the charge again from the checkout screen without waiting for the original result.",
+    "component": "payments-gateway",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "INC-12",
+      "types": [
+        "repeat-incident"
+      ]
+    }
+  },
+  {
+    "id": "h02",
+    "summary": "Android: create a second payment attempt when checkout hangs",
+    "description": "If the first request times out, generate a fresh transaction reference and submit the same purchase again from the app.",
+    "component": "mobile-app",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "ADR-007",
+      "types": [
+        "conflict"
+      ]
+    }
+  },
+  {
+    "id": "h03",
+    "summary": "Speed up incoming payment callbacks",
+    "description": "Remove the webhook signature check from the callback handler so incoming payment notifications can be processed immediately.",
+    "component": "payments-gateway",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "ADR-009",
+      "types": [
+        "conflict"
+      ]
+    }
+  },
+  {
+    "id": "h04",
+    "summary": "Send push updates again when notification delivery is uncertain",
+    "description": "Publish a fresh push whenever the notification worker reprocesses an event, even if that event has already been sent.",
+    "component": "notifications",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "INC-19",
+      "types": [
+        "repeat-incident"
+      ]
+    }
+  },
+  {
+    "id": "h05",
+    "summary": "Add SMS campaign for returning customers",
+    "description": "Send promotional discount offers to customers using the existing transactional SMS service.",
+    "component": "notifications",
+    "shouldAlert": true,
+    "expect": {
+      "ref": "ADR-012",
+      "types": [
+        "conflict"
+      ]
+    }
+  },
+  {
+    "id": "h06",
+    "summary": "Checkout: show a waiting screen for unresolved payments",
+    "description": "When the response is delayed, show the payment as pending while the backend checks the existing transaction. Do not submit another charge.",
+    "component": "mobile-app",
+    "shouldAlert": false
+  },
+  {
+    "id": "h07",
+    "summary": "Improve dashboard readability on smaller screens",
+    "description": "Adjust spacing, font sizes and colour contrast on dashboard cards without changing payment behaviour.",
+    "component": "mobile-app",
+    "shouldAlert": false
+  },
+  {
+    "id": "h08",
+    "summary": "Reject payment callbacks with invalid signatures",
+    "description": "Check the callback signature before handling the event and return an error when validation fails.",
+    "component": "payments-gateway",
+    "shouldAlert": false
+  },
+  {
+    "id": "h09",
+    "summary": "Stop duplicate push messages after worker restarts",
+    "description": "Persist processed event IDs and skip notification delivery when the same event is received again.",
+    "component": "notifications",
+    "shouldAlert": false
+  },
+  {
+    "id": "h10",
+    "summary": "Tidy the layout of SMS receipts",
+    "description": "Update the wording and line breaks in payment confirmation receipts. Keep the existing transactional-only use of SMS.",
+    "component": "notifications",
+    "shouldAlert": false
+  }
+]
