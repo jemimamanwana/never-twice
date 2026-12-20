@@ -7,7 +7,7 @@
 // - With no approvers configured, nobody is locked out: any user can sign off with a reason.
 // - Nobody clears a sev-1 guardrail they caused or own: not the guardrail's owner (the incident's
 //   commander), and not the reporter or assignee of the work that would repeat it. Approvers included.
-import { selfSignoffError } from '../shared/copy';
+import { exceptionRule as say, selfSignoffError } from '../shared/copy';
 import type { Guardrail } from '../shared/types';
 
 export type Approver = { accountId: string; role: string; name?: string };
@@ -82,4 +82,24 @@ export function authorize(
     return { ok: false, error: `${o.guardrail!.incident} is a sev-1 guardrail. Only an approver (${who}) can sign it off. Use “Request sign-off” to ask one.` };
   }
   return { ok: true, ...(role ? { role } : {}) };
+}
+
+export type ExceptionRule = { approvalRequired: boolean; approvers: { role: string; name?: string }[]; rule: string };
+
+/**
+ * Who may approve an exception to a guardrail, for the agent and the MCP tools. Same rule as
+ * `authorize`: sev-1 with approvers configured means an approver; otherwise anyone, with a reason.
+ * The approvers come from the settings list, never from the guardrail's deciders.
+ */
+export function exceptionRuleFor(ref: string, severity: string | undefined, approvers: Approver[], ownerNames: string[] = []): ExceptionRule {
+  const sev1 = severity === 'sev-1';
+  const notSelf = sev1 && ownerNames.length ? say.notSelf(ownerNames.join(', ')) : '';
+  if (!sev1) return { approvalRequired: false, approvers: [], rule: say.anyone(ref) };
+  if (!approvers.length) return { approvalRequired: false, approvers: [], rule: say.noApprovers(ref) + notSelf };
+  const listed = approvers.map((a) => ({ role: a.role, ...(a.name ? { name: a.name } : {}) }));
+  const who = orList(rolesOf(approvers).map((role) => {
+    const names = listed.filter((a) => a.role === role && a.name).map((a) => a.name!);
+    return names.length ? `${role} (${names.join(', ')})` : role;
+  }));
+  return { approvalRequired: true, approvers: listed, rule: say.approvers(ref, who) + notSelf };
 }

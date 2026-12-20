@@ -193,7 +193,7 @@ modules:
       function: action-check
       actionVerb: GET
       description: |
-        Check a Jira issue or a described plan against past payments incidents and decisions. Returns repeat-incident warnings first, then guardrail conflicts, with reasons and sources. With no input, checks the issue in view.
+        Check a Jira issue or plan against past payments incidents and decisions. Returns repeat incidents first, then conflicts, with reasons, sources and who may approve an exception. With no input, checks the issue in view.
       inputs:
         issueKey:
           title: Issue key
@@ -278,7 +278,7 @@ modules:
       function: action-evidence
       actionVerb: GET
       description: |
-        Audit evidence for a guardrail, issue or date range: incident, controls, what it caught, and each exception with who signed off and their role. Answers "who signed off on this exception?". Links to the pack download in HQ.
+        Audit evidence for a guardrail, issue or dates: incident, controls, what it caught, exceptions with who signed off, and who must approve the next one (configured approvers). Links to the pack in HQ.
       inputs:
         ref:
           title: Guardrail
