@@ -118,6 +118,7 @@ All of it. There is no server of ours and no external network call.
 | **Innovation** | Incident *governance*, not search: guardrails with an owner and a severity, sign-off with authority, house rules enforced in code, and the same memory in the IDE through MCP | `overrideAlert` (`src/alerts/service.ts`), `test/house-rules.test.ts`, `src/actions/core.ts`, [docs/MCP.md](docs/MCP.md) |
 | **Presentation** | The film, this page, the codelab, and a replay anyone can open | Film: coming 22 Dec; [codelab](docs/CODELAB.md), [replay](https://jemimamanwana.github.io/never-twice/) |
 
+<!-- "See it work" is hidden until docs/img/panel.png, gate.png, merge.png and hq.png exist. Remove this comment wrapper to show it.
 ## See it work
 
 | | |
@@ -126,6 +127,7 @@ All of it. There is no server of ours and no external network call.
 | <img src="docs/img/gate.png" width="420" alt="The Jira transition blocked"> | **The gate.** The work item can't move to In Progress until someone with authority signs off, with a reason. |
 | <img src="docs/img/merge.png" width="420" alt="Bitbucket merge check blocked"> | **The merge.** A pull request that retries a charge without an idempotency key is blocked, citing INC-12. |
 | <img src="docs/img/hq.png" width="420" alt="Never Twice HQ evidence pack"> | **The evidence.** Every catch, sign-off and override, exported as a pack an auditor can verify. |
+-->
 
 ## The problem
 
