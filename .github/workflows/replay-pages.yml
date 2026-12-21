@@ -1,6 +1,7 @@
 name: Replay on GitHub Pages
 
-# Publishes the public replay (static/hq/replay) after the axe checks pass.
+# Publishes the landing page (site/) at the root and the public replay (static/hq/replay) at /replay/,
+# after the replay's axe checks pass.
 # Needs Settings → Pages → Source: GitHub Actions. On a private repository, Pages needs a paid plan.
 on:
   push:
@@ -38,9 +39,15 @@ jobs:
         run: npm --prefix static/hq run test:replay
       - name: Build
         run: npm --prefix static/hq run build:replay
+      - name: Assemble the site (landing page at /, screenshots at /img/, replay at /replay/)
+        run: |
+          mkdir -p _site/img
+          cp -r site/. _site/
+          cp docs/img/*.png _site/img/
+          cp -r static/hq/replay-dist _site/replay
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: static/hq/replay-dist
+          path: _site
 
   deploy:
     needs: build

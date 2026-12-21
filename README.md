@@ -11,7 +11,7 @@
 
 > AUTHOR Jemima Manwana
 
-**Judges:** the [10-minute codelab](docs/CODELAB.md) walks through every feature with what to click, what you should see, and a fallback for each step. Film: coming 22 Dec. Browser replay, nothing to install: [https://jemimamanwana.github.io/never-twice/](https://jemimamanwana.github.io/never-twice/).
+**Judges:** the [10-minute codelab](docs/CODELAB.md) walks through every feature with what to click, what you should see, and a fallback for each step. Film: coming 22 Dec. Landing page: [https://jemimamanwana.github.io/never-twice/](https://jemimamanwana.github.io/never-twice/). Browser replay, nothing to install: [https://jemimamanwana.github.io/never-twice/replay/](https://jemimamanwana.github.io/never-twice/replay/).
 
 **Verified**
 
@@ -116,7 +116,7 @@ All of it. There is no server of ours and no external network call.
 | **Design** | A plain-English verdict first, evidence under it, one primary action; loading, empty and error states; light and dark via `@atlaskit/tokens`; axe-checked; live updates without reloads | `static/panel/src/Panel.tsx`, `static/hq/src/Hq.tsx`, `static/hq/src/Desk.tsx`, `src/shared/copy.ts` |
 | **Impact** | A repeat of a sev-1 duplicate-charge incident is caught while the ticket is written, blocked at the Jira transition and at the merge, and signed off on the record | `gateDecision` (`src/signoff/gate.ts`), `runMergeCheck` (`apps/bitbucket/src/check.ts`), `authorize` (`src/signoff/policy.ts`) |
 | **Innovation** | Incident *governance*, not search: guardrails with an owner and a severity, sign-off with authority, house rules enforced in code, and the same memory in the IDE through MCP | `overrideAlert` (`src/alerts/service.ts`), `test/house-rules.test.ts`, `src/actions/core.ts`, [docs/MCP.md](docs/MCP.md) |
-| **Presentation** | The film, this page, the codelab, and a replay anyone can open | Film: coming 22 Dec; [codelab](docs/CODELAB.md), [replay](https://jemimamanwana.github.io/never-twice/) |
+| **Presentation** | The film, this page, the codelab, and a replay anyone can open | Film: coming 22 Dec; [codelab](docs/CODELAB.md), [replay](https://jemimamanwana.github.io/never-twice/replay/) |
 
 <!-- "See it work" is hidden until docs/img/panel.png, gate.png, merge.png and hq.png exist. Remove this comment wrapper to show it.
 ## See it work
