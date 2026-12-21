@@ -118,3 +118,7 @@ No model output can create a block. A model can only lift one, or ask a person t
 1. Main intent path: Forge LLMs (A), or local NLI only (B).
 2. Uncertain verdicts on sev-1 guardrails: "needs review" without blocking, or keep blocking for sev-1 only.
 3. Who writes the sealed v4 set, and when.
+
+## Other planned work (outside the engine)
+
+- **Refresh approver names from Jira on save.** The settings page stores an approver's display name once, when they're added, and **Save approvers** writes that stored name back. A name fixed later in the Jira profile never reaches the sign-off screens or the exported `guardrails.json` unless the approver is removed and added again (seen 21 Dec 2026: a typo survived a save and two exports). On save, look up each approver's current display name by account id and store that. Not built.
