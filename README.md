@@ -9,7 +9,7 @@
 
 **In payments, every incident should only happen once.** Never Twice turns postmortems and decisions into live guardrails, and stops the work that would repeat a past incident in Jira, in the pull request and in chat, with the evidence, who decided, and when.
 
-> AUTHOR_HOOK_PLACEHOLDER (one line, in your own words: who you are and why you built this)
+> AUTHOR Jemima Manwana
 
 **Judges:** the [10-minute codelab](docs/CODELAB.md) walks through every feature with what to click, what you should see, and a fallback for each step. Film: FILM_LINK_PLACEHOLDER
 
