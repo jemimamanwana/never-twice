@@ -1,4 +1,6 @@
-# Ask Never Twice from Claude Code, Cursor or any MCP client
+# Ask Never Twice from any MCP client
+
+**Status:** any MCP client; verified with the official MCP SDK (21 Dec 2026, [recorded session](#recorded-session)). The Claude Code steps below are the intended setup; see the known issue under step 2.
 
 Never Twice exposes its seven tools through a Forge `rovo:mcp` server, so a developer can ask "would adding a retry repeat a past incident?" from the IDE, before writing the code, and check the diff before pushing it. This uses Atlassian's third-party MCP client support, which is in **Preview**.
 
