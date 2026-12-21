@@ -1,42 +1,103 @@
 # Never Twice
 
-[![Watch the film (under 3 minutes)](docs/img/film-thumbnail.png)](FILM_LINK_PLACEHOLDER)
-
-[![CI](https://github.com/jemimamanwana/precedent/actions/workflows/ci.yml/badge.svg)](https://github.com/jemimamanwana/precedent/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/jemimamanwana/precedent/actions/workflows/codeql.yml/badge.svg)](https://github.com/jemimamanwana/precedent/actions/workflows/codeql.yml)
+[![CI](https://github.com/jemimamanwana/never-twice/actions/workflows/ci.yml/badge.svg)](https://github.com/jemimamanwana/never-twice/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/jemimamanwana/never-twice/actions/workflows/codeql.yml/badge.svg)](https://github.com/jemimamanwana/never-twice/actions/workflows/codeql.yml)
 [![axe: 0 violations, enforced in CI](https://img.shields.io/badge/axe-0%20violations%20(CI)-brightgreen)](#tests-coverage-and-accessibility)
-[![Replay](https://img.shields.io/badge/try%20it-browser%20replay-6E5DC6)](REPLAY_LINK_PLACEHOLDER)
 ![Core coverage](https://img.shields.io/badge/core%20coverage-98.8%25%20lines-brightgreen)
-![Runs on Atlassian](https://img.shields.io/badge/Runs%20on%20Atlassian-eligible-0052CC)
+[![Runs on Atlassian: eligible](https://img.shields.io/badge/Runs%20on%20Atlassian-eligible-0052CC)](#how-much-of-this-is-atlassian)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**In payments, every incident should only happen once.** Never Twice turns postmortems and decisions into live guardrails for payments teams. When a Jira work item, a plan in chat or a pull request would repeat a past incident or break a guardrail, it says so where the work happens, with the evidence, who decided, and when.
+**In payments, every incident should only happen once.** Never Twice turns postmortems and decisions into live guardrails, and stops the work that would repeat a past incident in Jira, in the pull request and in chat, with the evidence, who decided, and when.
 
 > AUTHOR_HOOK_PLACEHOLDER (one line, in your own words: who you are and why you built this)
 
+**Judges:** the [10-minute codelab](docs/CODELAB.md) walks through every feature with what to click, what you should see, and a fallback for each step. Film: FILM_LINK_PLACEHOLDER
+
+## Repeats are real
+
+<!-- evidence:start -->
+We replayed 488,260 fixed bugs from 16 public Jira instances. **6.2% came back** as a duplicate, regression, caused bug or reopen, and **93.7% of the linked repeats never mention the original bug.** The lesson existed. The new ticket never pointed to it.
+<!-- evidence:end -->
+
+Method and confidence intervals: [Evidence](#evidence).
+
+## One memory, three gates
+
+The memory is a **ledger of guardrails**, read from Confluence ADRs, postmortems and decision macros and from Jira incident threads, each with a receipt: the source, who decided, and when. Three gates consult it:
+
+| Gate | Where the work is | What happens |
+|---|---|---|
+| **Work item** | Jira | The *Never Twice* panel says "This would repeat INC-12" while the ticket is written. The workflow gate won't let it move to In Progress until someone with authority signs off, with a reason. |
+| **Code** | Bitbucket | The merge check blocks a pull request that retries a charge without an idempotency key, citing INC-12, until a listed approver approves. |
+| **Conversation** | Rovo chat and MCP clients | The *Never Twice* agent and the same 7 tools over MCP answer "would this repeat a past incident?" before anyone writes the code. |
+
+Every sign-off lands in an evidence pack with a SHA-256 that `scripts/verify-pack.mjs` checks offline.
+
+## Install
+
 | | |
 |---|---|
-| **Film** | [Never Twice in under 3 minutes](FILM_LINK_PLACEHOLDER) |
-| **Try it now** | [Browser replay](REPLAY_LINK_PLACEHOLDER): the real engine and screens on demo data, nothing to install |
-| **For** | Heads of Payments, risk and compliance, payments engineers |
-| **Category** | Apps for Specialized Industries (payments). Bonuses: Best Agents, Best app with Atlassian MCP, Teamwork Graph, Marketplace |
-| **Built with** | Forge: `jira:issuePanel`, `jira:issueContext`, `jira:globalPage`, `jira:adminPage`, `jira:workflowValidator`, `jira:customField`, `jira:dashboardGadget`, `macro`, `trigger`, `scheduledTrigger`, `consumer`, 7 `action`s, `rovo:agent`, `rovo:mcp`, custom entities, Forge Realtime, Teamwork Graph API; a second app with `bitbucket:mergeCheck` |
-| **The problem, measured** | Of 488,260 fixed bugs in public Jira history, <!-- evidence:start -->6.2%<!-- evidence:end --> came back as a duplicate, regression, caused bug or reopen ([Study 1](#evidence)) |
-| **The engine, measured** | At the same false-alert rate, Never Twice finds <!-- evidence:start -->19.6%<!-- evidence:end --> of repeats against <!-- evidence:start -->10.8%<!-- evidence:end --> for keyword overlap ([Study 2](#evidence)); seed eval 10/10 caught, 0/10 false positives |
-| **Install** | [Install Never Twice for Jira + Confluence](https://developer.atlassian.com/console/install/49ec543c-db12-4350-9342-3e4c98f3365a?signature=AYABeGPIXJUgzZJV530PrpAdmnAAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBkQzHxVPulGxjbUVUyttnKgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDA7mRZNqriBDOoyGvwIBEIA7henfLazPd0eBHzxAQdm%2B38NCDmrIkYXhzus2HF8YNQybQblgySuPgTKc56kEjRYT0NNF9tpHmsFlWfoAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF0OTBU52Lk3EKw2O2HhsBAAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMv4jD%2FHdKGTBFyUaSAgEQgDs3tb%2FyaLntzP8Zv74mOcv9zzv7XcmhapG26Hg5PolW1O6SgVmOtWk21MScffAsdKGBm8V8T6UCcQyJ3QAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAXnq95lz1ATV59iGC%2B1A8woAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyzD8r%2FPOFCBRAMOE4CARCAOy8u7632m4%2FPUcdHO%2BEDEmk3cnh9WMQ%2BXXsUO0MzOZhxlKiQ34UHfl9DIjUT1TrklOJw8TqGhXF0WYX9AgAAAAAMAAAQAAAAAAAAAAAAAAAAAApZlBVZtmNz1C07vXbEF4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKx7me3L3Bn1HEwOTSUY0oiP%2BGMz8LIK2y798BhjYaBujZRpwz4Pmj3dPd6rB6m3wV8HzdcvvfC4l4WajwPSDbl2kM%3D&product=jira&product=confluence) · [Install Never Twice for Bitbucket](https://developer.atlassian.com/console/install/45c77f88-e8b9-460f-a1a8-1619da820d99?signature=AYABeOrwuoSLTn2rod3rezExko0AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBRTwR3Rr3bPA2pxbLoEpAPgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDP8BCVE0z5aveu5WrQIBEIA7c41q8hacwYJ1dsV2dzcHMIB%2B99Hi%2FmaqxTWh5RRB3IvSo2c8QKBteROU5QeU3BPCRQ8ia4q778cY8V4AB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHepeZmnAfevDWlnMeRasz%2BAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMg6dmYskqYRjSxAa%2BAgEQgDtk%2BylXXHxk%2FvecTUwLZh907c9P5XOSFoaH9eKQJLpPjyv3UNKaVbwmEChu7ypTpp2GSYFYHOrwPW4MXwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd7fadgOgDqx90xUX3ycQ3UAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwLfXJreXf8AOu3qIwCARCAO3D8MQy0I2EmsCoSbSQvNY6801gDOtzn5HSq6ieBwWJYLsm1wgxi3H6qnFsyGbGnxCC3o%2B3TGKw65IG7AgAAAAAMAAAQAAAAAAAAAAAAAAAAABIQ%2FyAHtqrTgMkPugdaM%2Fv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJ1exej%2BaCKy9nG%2BRXG999sjDnlFh4MUgBpssOU2CPwmtjJ4o%2Bd7b%2Bcoutjs1AZQ5wWyzLikfunbKncNXliLIoaHto%3D&product=bitbucket) (optional, for the merge check) · [Try it in 3 minutes](#try-it-in-3-minutes) |
+| **Jira + Confluence** (required) | [Install Never Twice for Jira + Confluence][install-jira] |
+| **Bitbucket** (optional, for the merge gate) | [Install Never Twice for Bitbucket][install-bitbucket], then [`apps/bitbucket/INSTALL.md`](apps/bitbucket/INSTALL.md) |
+| **IDE** (optional) | MCP endpoint `https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a`, set up in [docs/MCP.md](docs/MCP.md) |
+
+Every feature works without a licence.
 
 ## Try it in 3 minutes
 
-> **1.** Install from the link: [Install Never Twice for Jira + Confluence](https://developer.atlassian.com/console/install/49ec543c-db12-4350-9342-3e4c98f3365a?signature=AYABeGPIXJUgzZJV530PrpAdmnAAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBkQzHxVPulGxjbUVUyttnKgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDA7mRZNqriBDOoyGvwIBEIA7henfLazPd0eBHzxAQdm%2B38NCDmrIkYXhzus2HF8YNQybQblgySuPgTKc56kEjRYT0NNF9tpHmsFlWfoAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF0OTBU52Lk3EKw2O2HhsBAAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMv4jD%2FHdKGTBFyUaSAgEQgDs3tb%2FyaLntzP8Zv74mOcv9zzv7XcmhapG26Hg5PolW1O6SgVmOtWk21MScffAsdKGBm8V8T6UCcQyJ3QAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAXnq95lz1ATV59iGC%2B1A8woAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyzD8r%2FPOFCBRAMOE4CARCAOy8u7632m4%2FPUcdHO%2BEDEmk3cnh9WMQ%2BXXsUO0MzOZhxlKiQ34UHfl9DIjUT1TrklOJw8TqGhXF0WYX9AgAAAAAMAAAQAAAAAAAAAAAAAAAAAApZlBVZtmNz1C07vXbEF4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKx7me3L3Bn1HEwOTSUY0oiP%2BGMz8LIK2y798BhjYaBujZRpwz4Pmj3dPd6rB6m3wV8HzdcvvfC4l4WajwPSDbl2kM%3D&product=jira&product=confluence) (Jira, with Confluence on the same site). For the merge check, also: [Install Never Twice for Bitbucket](https://developer.atlassian.com/console/install/45c77f88-e8b9-460f-a1a8-1619da820d99?signature=AYABeOrwuoSLTn2rod3rezExko0AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBRTwR3Rr3bPA2pxbLoEpAPgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDP8BCVE0z5aveu5WrQIBEIA7c41q8hacwYJ1dsV2dzcHMIB%2B99Hi%2FmaqxTWh5RRB3IvSo2c8QKBteROU5QeU3BPCRQ8ia4q778cY8V4AB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHepeZmnAfevDWlnMeRasz%2BAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMg6dmYskqYRjSxAa%2BAgEQgDtk%2BylXXHxk%2FvecTUwLZh907c9P5XOSFoaH9eKQJLpPjyv3UNKaVbwmEChu7ypTpp2GSYFYHOrwPW4MXwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd7fadgOgDqx90xUX3ycQ3UAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwLfXJreXf8AOu3qIwCARCAO3D8MQy0I2EmsCoSbSQvNY6801gDOtzn5HSq6ieBwWJYLsm1wgxi3H6qnFsyGbGnxCC3o%2B3TGKw65IG7AgAAAAAMAAAQAAAAAAAAAAAAAAAAABIQ%2FyAHtqrTgMkPugdaM%2Fv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJ1exej%2BaCKy9nG%2BRXG999sjDnlFh4MUgBpssOU2CPwmtjJ4o%2Bd7b%2Bcoutjs1AZQ5wWyzLikfunbKncNXliLIoaHto%3D&product=bitbucket).
-> **2.** Jira settings → Apps → **Never Twice settings** → *Load the demo company*: name an empty Jira project and a Confluence space. It writes the fictional Kopano Pay and reads it in.
-> **3.** In that project, create a work item: *Add automatic retry for failed card payments on timeout*.
-> **4.** Open the **Never Twice** panel on it: **Repeat incident INC-12** first, then **Conflict ADR-007**, each with the evidence. A comment from Never Twice lands on the work item, and its *Repeat risk* field reads `repeat-incident`.
-> **5.** Move it to In Progress: blocked, with the reason (attach the gate first, see [The two gates](#the-two-gates)).
-> **6.** Sign off: acknowledge with a reason, or *Override with new decision*. The decision is recorded and an ADR page is written.
-> **7.** Ask the Rovo agent *Never Twice*: "Who signed off on this exception?"
-> **8.** Apps → **Never Twice HQ** → Evidence → export the pack, then `node scripts/verify-pack.mjs <file>`.
->
-> Every feature works without a licence. *Clear demo* removes exactly what the demo added.
+1. Install from the Jira + Confluence link above.
+2. Jira settings → Apps → **Never Twice settings** → **Load the demo company**: name an empty Jira project and a Confluence space. It writes the fictional Kopano Pay and reads it in.
+3. In that project, create a work item: *Add automatic retry for failed card payments on timeout*.
+4. Open the **Never Twice** panel on it: **Repeat incident INC-12** first, then **Conflict ADR-007**, each with the evidence. A comment from Never Twice lands on the work item, and its *Repeat risk* field reads `repeat-incident`.
+5. Move it to In Progress: blocked, with the reason (attach the gate first, see [The two gates](#the-two-gates)).
+6. Sign off: acknowledge with a reason, or **Override** with a new decision. The decision is recorded and an ADR page is written.
+7. Ask the Rovo agent *Never Twice*: "Who signed off on this exception?"
+8. Apps → **Never Twice HQ** → **Evidence** → **Export evidence pack**, then `node scripts/verify-pack.mjs <file>`.
+
+*Clear demo* removes exactly what the demo added. The full walkthrough, with Bitbucket and MCP: [docs/CODELAB.md](docs/CODELAB.md).
+
+## The results, and the limits
+
+- **Real history (Study 2).** At the same false-alert rate, Never Twice finds <!-- evidence:start -->19.6%<!-- evidence:end --> of repeats against <!-- evidence:start -->10.8%<!-- evidence:end --> for keyword overlap. Most repeats are still missed: a one-line bug summary is thin material for a guardrail.
+- **Seed eval** (written by us, so a regression suite): 10/10 caught, 0/10 false positives.
+- **Held-out sets** (sealed, run once per engine, never tuned on): engine v2 caught 9/10 risky items on set v2 and 7/10 on the harder set v3. It also blocked 4/10 and 7/10 safe items. Engine v3 tied v2 on set v3, so v2 stays shipped.
+- **The main limit:** observing an action reads as doing it. "Surface retry count in payment logs" is blocked as if it added a retry. A warning never changes work, every block clears in one click with a written reason, and the gate fails open on our own errors. The fix is the top roadmap item: [`docs/ROADMAP-v4.md`](docs/ROADMAP-v4.md).
+
+Every miss and false positive, case by case: [Known limits](#what-is-real).
+
+## How much of this is Atlassian?
+
+All of it. There is no server of ours and no external network call.
+
+| Layer | Runs on | Ours |
+|---|---|---|
+| Compute | Forge functions (triggers, scheduled rescan, a 900 s queue consumer, resolvers) | The extractors, the engine, the checkers |
+| Storage | Forge custom entities and KVS, per installation | The ledger schema and the BM25 index |
+| Screens | Custom UI inside Jira and Confluence, styled with `@atlaskit/tokens` | Panel, HQ, settings, Incident Desk, Decision Timeline |
+| Gates | `jira:workflowValidator` (Preview), `bitbucket:mergeCheck` | The block and sign-off rules |
+| Chat and IDE | `rovo:agent`, 7 `action`s, `rovo:mcp` (Preview) served at `mcp.atlassian.com` | The tools and the prompt. The engine makes no LLM calls: the agent only phrases what the tools return |
+| Graph | Teamwork Graph API (Preview), as the user, enrichment only | Falls back to the ledger when it errors or isn't set up |
+| **Runs on Atlassian** | `forge eligibility` on 21 Dec 2026: both apps, development and production, **eligible** | No `external` egress in either manifest |
+
+## How each bonus is met
+
+| Bonus | Module | What backs it |
+|---|---|---|
+| **Best Agents** (Rovo) | `rovo:agent` *Never Twice* + 7 reusable `action`s with typed inputs (`search-decisions`, `check-precedent`, `check-diff`, `record-decision`, `explain-why`, `who-knows`, `prepare-evidence`) | The prompt (`resources/agent/prompt.txt`) cites INC/ADR ids, says "no recorded decision" instead of guessing, and can't sign off (house rule 2) |
+| **Best app with Atlassian MCP** | `rovo:mcp` `precedent-mcp`, the same 7 actions | Verified on 21 Dec 2026 with the **official MCP SDK** against the development install: `tools/list` returns all 7 tools, `search-decisions` answers in 1.7–3.5 s with INC-12 and ADR-007 first ([recorded run](docs/MCP.md#recorded-session), `scripts/dev/mcp-probe.mjs`). Claude Code's built-in client and `mcp-remote` 0.19.0 failed on our machine with a protocol header mismatch |
+| **Teamwork Graph** | Teamwork Graph API via `requestTeamworkGraph`, as the user | Enriches who-knows, related work and goals, labelled *via Teamwork Graph*; the ledger answers without it (`src/twg/`, `src/forge/twg.ts`) |
+| **Marketplace** | Paid listing with the standard free trial | No feature is gated on the licence, and `test/licence.test.ts` fails if gating appears ([SUBMISSION.md](SUBMISSION.md)) |
+| *Beyond the bonuses:* **Bitbucket** | A second Forge app with `bitbucket:mergeCheck` | Verified on 21 Dec 2026 on the `kopano-checkout` demo repo through Bitbucket's mergeability API: the retry-without-key pull request is blocked, the one-key retry passes |
+| *Beyond the bonuses:* **Runs on Atlassian** | Both apps | `forge eligibility`: eligible, development and production (21 Dec 2026) |
+
+## How AI was used
+
+- **Building it.** Code, tests and docs were written with Claude Code (Anthropic's coding assistant) under the author's direction, and the commits say so with a `Co-Authored-By: Claude` trailer. Every number in the evidence sections comes from code and is checked in CI (`npm run check:readme`).
+- **Evaluating it.** Held-out set v3 was generated by an AI model in a separate chat with no access to the engine, and is labelled as such under [Held-out eval](#held-out-eval).
+- **In the product.** The engine is deterministic: BM25, structured signals and rules, no LLM calls. The Rovo agent uses Atlassian's model to phrase what the tools return; every claim it makes comes from a tool result with a source.
+
+[install-jira]: https://developer.atlassian.com/console/install/49ec543c-db12-4350-9342-3e4c98f3365a?signature=AYABeGPIXJUgzZJV530PrpAdmnAAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBkQzHxVPulGxjbUVUyttnKgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDA7mRZNqriBDOoyGvwIBEIA7henfLazPd0eBHzxAQdm%2B38NCDmrIkYXhzus2HF8YNQybQblgySuPgTKc56kEjRYT0NNF9tpHmsFlWfoAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF0OTBU52Lk3EKw2O2HhsBAAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMv4jD%2FHdKGTBFyUaSAgEQgDs3tb%2FyaLntzP8Zv74mOcv9zzv7XcmhapG26Hg5PolW1O6SgVmOtWk21MScffAsdKGBm8V8T6UCcQyJ3QAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAXnq95lz1ATV59iGC%2B1A8woAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyzD8r%2FPOFCBRAMOE4CARCAOy8u7632m4%2FPUcdHO%2BEDEmk3cnh9WMQ%2BXXsUO0MzOZhxlKiQ34UHfl9DIjUT1TrklOJw8TqGhXF0WYX9AgAAAAAMAAAQAAAAAAAAAAAAAAAAAApZlBVZtmNz1C07vXbEF4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKx7me3L3Bn1HEwOTSUY0oiP%2BGMz8LIK2y798BhjYaBujZRpwz4Pmj3dPd6rB6m3wV8HzdcvvfC4l4WajwPSDbl2kM%3D&product=jira&product=confluence
+[install-bitbucket]: https://developer.atlassian.com/console/install/45c77f88-e8b9-460f-a1a8-1619da820d99?signature=AYABeOrwuoSLTn2rod3rezExko0AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBRTwR3Rr3bPA2pxbLoEpAPgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDP8BCVE0z5aveu5WrQIBEIA7c41q8hacwYJ1dsV2dzcHMIB%2B99Hi%2FmaqxTWh5RRB3IvSo2c8QKBteROU5QeU3BPCRQ8ia4q778cY8V4AB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHepeZmnAfevDWlnMeRasz%2BAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMg6dmYskqYRjSxAa%2BAgEQgDtk%2BylXXHxk%2FvecTUwLZh907c9P5XOSFoaH9eKQJLpPjyv3UNKaVbwmEChu7ypTpp2GSYFYHOrwPW4MXwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd7fadgOgDqx90xUX3ycQ3UAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwLfXJreXf8AOu3qIwCARCAO3D8MQy0I2EmsCoSbSQvNY6801gDOtzn5HSq6ieBwWJYLsm1wgxi3H6qnFsyGbGnxCC3o%2B3TGKw65IG7AgAAAAAMAAAQAAAAAAAAAAAAAAAAABIQ%2FyAHtqrTgMkPugdaM%2Fv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJ1exej%2BaCKy9nG%2BRXG999sjDnlFh4MUgBpssOU2CPwmtjJ4o%2Bd7b%2Bcoutjs1AZQ5wWyzLikfunbKncNXliLIoaHto%3D&product=bitbucket
 
 ## For judges
 
@@ -47,11 +108,7 @@
 | **Design** | A plain-English verdict first, evidence under it, one primary action; loading, empty and error states; light and dark via `@atlaskit/tokens`; axe-checked; live updates without reloads | `static/panel/src/Panel.tsx`, `static/hq/src/Hq.tsx`, `static/hq/src/Desk.tsx`, `src/shared/copy.ts` |
 | **Impact** | A repeat of a sev-1 duplicate-charge incident is caught while the ticket is written, blocked at the Jira transition and at the merge, and signed off on the record | `gateDecision` (`src/signoff/gate.ts`), `runMergeCheck` (`apps/bitbucket/src/check.ts`), `authorize` (`src/signoff/policy.ts`) |
 | **Innovation** | Incident *governance*, not search: guardrails with an owner and a severity, sign-off with authority, house rules enforced in code, and the same memory in the IDE through MCP | `overrideAlert` (`src/alerts/service.ts`), `test/house-rules.test.ts`, `src/actions/core.ts`, [docs/MCP.md](docs/MCP.md) |
-| **Presentation** | The film, this page, and a replay anyone can open | [Film](FILM_LINK_PLACEHOLDER), [replay](REPLAY_LINK_PLACEHOLDER) |
-| Bonus: **Best Agents** | `rovo:agent` *Never Twice* + 7 reusable `action`s with typed inputs | `manifest.yml`, `resources/agent/prompt.txt`, `src/actions/` |
-| Bonus: **Best app with Atlassian MCP** | `rovo:mcp` exposing the same 7 actions | `manifest.yml` (`precedent-mcp`), [docs/MCP.md](docs/MCP.md) |
-| Bonus: **Teamwork Graph** | Enrichment for who-knows, related work and goals, labelled *via Teamwork Graph*; the ledger answers without it | `src/twg/`, `src/forge/twg.ts` |
-| Bonus: **Marketplace** | Paid listing with the standard free trial; no feature is gated on the licence (a test enforces it) | `test/licence.test.ts`, [SUBMISSION.md](SUBMISSION.md) |
+| **Presentation** | The film, this page, the codelab, and a replay anyone can open | [Film](FILM_LINK_PLACEHOLDER), [codelab](docs/CODELAB.md), [replay](REPLAY_LINK_PLACEHOLDER) |
 
 ## See it work
 
@@ -117,7 +174,7 @@ One alert per document. An incident is one document too: the decision taken in i
 ### The two gates
 
 - **Jira workflow gate** (`jira:workflowValidator`, Preview). A work item can't move to an In Progress or Done status while it has an open repeat-incident or conflict alert. The error names the incident and says how to clear it. Related alerts never block. If Never Twice itself fails, the transition goes through. *Attach it:* Jira settings → Issues → Workflows → the project's workflow → Edit → the *In Progress* transition → Validators → Add validator → **Never Twice gate** → Update/Publish. Repeat for *Done*. Company-managed projects only.
-- **Bitbucket merge check** (a second Forge app in `apps/bitbucket/`, because Forge apps can combine only Jira and Confluence). Its `bitbucket:mergeCheck` runs on push, approval and merge with the **same** checkers as the `check-diff` action. Rules come from `.nevertwice/guardrails.json` on the target branch, exported from HQ, so both apps stay Runs on Atlassian. An approval from a listed approver is the sign-off. Install: [Install Never Twice for Bitbucket](https://developer.atlassian.com/console/install/45c77f88-e8b9-460f-a1a8-1619da820d99?signature=AYABeOrwuoSLTn2rod3rezExko0AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBRTwR3Rr3bPA2pxbLoEpAPgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDP8BCVE0z5aveu5WrQIBEIA7c41q8hacwYJ1dsV2dzcHMIB%2B99Hi%2FmaqxTWh5RRB3IvSo2c8QKBteROU5QeU3BPCRQ8ia4q778cY8V4AB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHepeZmnAfevDWlnMeRasz%2BAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMg6dmYskqYRjSxAa%2BAgEQgDtk%2BylXXHxk%2FvecTUwLZh907c9P5XOSFoaH9eKQJLpPjyv3UNKaVbwmEChu7ypTpp2GSYFYHOrwPW4MXwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd7fadgOgDqx90xUX3ycQ3UAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwLfXJreXf8AOu3qIwCARCAO3D8MQy0I2EmsCoSbSQvNY6801gDOtzn5HSq6ieBwWJYLsm1wgxi3H6qnFsyGbGnxCC3o%2B3TGKw65IG7AgAAAAAMAAAQAAAAAAAAAAAAAAAAABIQ%2FyAHtqrTgMkPugdaM%2Fv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJ1exej%2BaCKy9nG%2BRXG999sjDnlFh4MUgBpssOU2CPwmtjJ4o%2Bd7b%2Bcoutjs1AZQ5wWyzLikfunbKncNXliLIoaHto%3D&product=bitbucket); setup: [`apps/bitbucket/INSTALL.md`](apps/bitbucket/INSTALL.md).
+- **Bitbucket merge check** (a second Forge app in `apps/bitbucket/`, because Forge apps can combine only Jira and Confluence). Its `bitbucket:mergeCheck` runs on push, approval and merge with the **same** checkers as the `check-diff` action. Rules come from `.nevertwice/guardrails.json` on the target branch, exported from HQ, so both apps stay Runs on Atlassian. An approval from a listed approver is the sign-off. Install: [Install Never Twice for Bitbucket][install-bitbucket]; setup: [`apps/bitbucket/INSTALL.md`](apps/bitbucket/INSTALL.md).
 
 | Checker | Flags | Guardrail it cites (demo) |
 |---|---|---|
