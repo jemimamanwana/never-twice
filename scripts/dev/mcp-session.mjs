@@ -128,6 +128,10 @@ child.on('close', (code) => {
   ].join('\n');
   const docPath = join(ROOT, 'docs/MCP.md');
   const doc = readFileSync(docPath, 'utf8');
+  if (!/<!-- session:start -->[\s\S]*<!-- session:end -->/.test(doc)) {
+    console.error(`docs/MCP.md has no session markers: the transcript is only in ${rawName}.`);
+    process.exit(1);
+  }
   const out = doc.replace(/<!-- session:start -->[\s\S]*<!-- session:end -->/, `<!-- session:start -->\n${section}\n<!-- session:end -->`);
   writeFileSync(docPath, out);
   console.error(`\nWrote the session to docs/MCP.md and ${rawName}.`);

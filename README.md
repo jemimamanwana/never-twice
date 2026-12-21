@@ -286,7 +286,7 @@ Measured on the dev site from the app's own logs (`npm run timings`).
 | Re-check on an edit (trigger → alerts stored) | 0.8–1.9 s (n=5) | handler duration in the logs, 19 Dec 2026 |
 | Override with new decision | _pending_ | resolver duration |
 | Rovo answer, "Why don't we retry payments?" | _pending_ | stopwatch |
-| MCP `tools/call search-decisions` (official MCP SDK, development install) | **2.6 s** (n=3, 1.7–3.5 s) | `scripts/dev/mcp-probe.mjs`, 21 Dec 2026. Claude Code's own client hit a protocol header mismatch, see [docs/MCP.md](docs/MCP.md) |
+| MCP `tools/call search-decisions` (official MCP SDK, development install) | **2.5 s** (n=4, 1.7–3.5 s) | `scripts/dev/mcp-probe.mjs`, 21 Dec 2026. Claude Code's own client hit a protocol header mismatch, see [docs/MCP.md](docs/MCP.md) |
 
 ### Claims → code → test
 
