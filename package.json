@@ -20,6 +20,7 @@
     "check:readme": "node scripts/check-readme-numbers.mjs"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@types/jest": "^29.5.14",
     "@types/node": "^22.10.0",
     "jest": "^29.7.0",

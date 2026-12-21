@@ -64,7 +64,9 @@ claude mcp add --transport http --scope user never-twice https://mcp.atlassian.c
 }
 ```
 
-**Clients without remote MCP support** can go through a local proxy: `npx -y mcp-remote https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a`.
+**Clients without remote MCP support** can go through a local proxy: `npx -y mcp-remote@0.19.0 https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a 3334` (the last argument is the OAuth callback port; pick a free one if something else holds the default).
+
+> **Known issue (21 Dec 2026):** on our machine, Claude Code's built-in client and `mcp-remote` 0.19.0 both failed with `400 -32020 "Protocol or method header mismatch"` from the endpoint (mcp-remote after a successful sign-in). The official MCP SDK works against the same endpoint with the same token: see [Verified with the official SDK](#verified-with-the-official-sdk). We haven't confirmed whether the fix belongs on the client or the endpoint side.
 
 ## 3. Sign in
 
@@ -88,6 +90,33 @@ The repo instruction that makes the check automatic is two lines in the payments
 - Before you finish, run check-diff on your `git diff` and fix any finding.
 ```
 
+## Verified with the official SDK
+
+`node scripts/dev/mcp-probe.mjs` connects with the official MCP SDK (`@modelcontextprotocol/sdk`), runs `initialize`, `tools/list` and one `tools/call` (`search-decisions`), and times each. It reuses the token `mcp-remote` caches after you sign in once, reads it at runtime and never prints or stores it. `--write` replaces the section below with the run. We use it because the two Claude Code paths above failed with the header mismatch.
+
+<!-- probe:start -->
+Run on **21 Dec 2026** with `node scripts/dev/mcp-probe.mjs --write` (official MCP SDK, Streamable HTTP), against the **development** install on the one-atlas-dyqq site. Server `integrations-service 1.0`, negotiated protocol `2025-03-26`.
+
+| Step | Time |
+| --- | --- |
+| `initialize` | 2.1 s |
+| `tools/list` | 0.6 s (7 tools) |
+| `tools/call search-decisions_development` "payment retry" | 1.7 s, no error, 6 results |
+
+Tools listed: `search-decisions_development`, `check-precedent_development`, `check-diff_development`, `prepare-evidence_development`, `record-decision_development`, `explain-why_development`, `who-knows_development`. The `_development` suffix marks the development environment's tools.
+
+`search-decisions_development` "payment retry" returned:
+
+| Ref | Kind | Status | Title | Decided | Relevance |
+| --- | --- | --- | --- | --- | --- |
+| INC-12 | decision | active | No client-side retries for card payments, ever | Thandi Mokoena, 2 Mar 2026 | 0.8 |
+| ADR-007 | decision | active | No client-side automatic payment retries | Thandi Mokoena, Kagiso Dube, 14 Mar 2026 | 0.77 |
+| ADR-007 | decision | active | Any retry must happen server-side, through the payments-gateway, and only with… | Thandi Mokoena, Kagiso Dube, 14 Mar 2026 | 0.76 |
+| INC-12 | lesson | active | Never retry a payment without an idempotency key | Thandi Mokoena, 2 Mar 2026 | 0.76 |
+| INC-12 | lesson | active | Retry behaviour must sit behind a feature flag so it can be switched off in… | Thandi Mokoena, 2 Mar 2026 | 0.39 |
+| ADR-012 | decision | active | SMS is used only for OTPs and payment receipts | 5 May 2026 | 0.38 |
+<!-- probe:end -->
+
 ## Recorded session
 
 `node scripts/dev/mcp-session.mjs` runs a real Claude Code session in a fresh copy of the demo checkout repo (`apps/bitbucket/demo/main` plus the `CLAUDE.md` above). It sends the prompt below against the live MCP server and writes the transcript and timings here. It stops without writing anything if **never-twice** isn't connected, so what's below is always a real run. The raw event stream is saved next to this file in `docs/mcp-session/`.
@@ -105,4 +134,5 @@ Tools run as the person who signed in. Every answer is filtered to the Confluenc
 - **The site isn't listed at sign-in:** the admin hasn't turned the tools on for that site (step 1), or the app isn't installed there.
 - **A tool is missing:** it's switched off under Tools in the app details in Connected apps. Tools added in a later app version (`check-diff`, `prepare-evidence`) may need switching on separately.
 - **`/mcp` shows "Failed to connect" with `InvalidHTTPResponse … oauth-authorization-server`:** a proxy or antivirus on this machine is changing HTTPS responses. Try another network, or the `mcp-remote` proxy above.
+- **`400 -32020 "Protocol or method header mismatch"` after signing in:** the known issue above. `node scripts/dev/mcp-probe.mjs` checks the server and your token without Claude Code.
 - **"Couldn't open PAY-41":** the signed-in account can't see that issue.
