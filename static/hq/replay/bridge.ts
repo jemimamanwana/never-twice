@@ -24,7 +24,8 @@ export const view = {
 
 /** The replay has one viewer, so there is nobody else to hear from: subscribing is a no-op. */
 export const realtime = {
-  subscribeGlobal: async () => ({ unsubscribe: async () => {} }),
+  // Same signature as @forge/bridge, so the real live.ts type-checks against this stub.
+  subscribeGlobal: async (_channel: string, _onEvent: (payload: unknown) => void) => ({ unsubscribe: async () => {} }),
   publishGlobal: async () => ({}),
 };
 
