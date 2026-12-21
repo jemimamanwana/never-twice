@@ -166,7 +166,7 @@ One alert per document. An incident is one document too: the decision taken in i
 | `who-knows` | GET | People ranked from the ledger (deciders, then assignees and commenters), enriched by Teamwork Graph when available |
 | `prepare-evidence` | GET | Audit evidence for a guardrail, issue or date range: "who signed off on this exception?" |
 
-Answers only include sources the person asking can open, and the agent says "no recorded decision" instead of guessing. **From the IDE:** connect to `https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a` once a site admin has turned the tools on: [docs/MCP.md](docs/MCP.md).
+Answers only include sources the person asking can open, and the agent says "no recorded decision" instead of guessing. **From the IDE:** connect to `https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a` once a site admin has turned the tools on: [docs/MCP.md](docs/MCP.md). Verified on 21 Dec 2026 with the official MCP SDK against the development install (7 tools listed, `search-decisions` answered in 1.7–3.5 s); Claude Code's built-in client and `mcp-remote` 0.19.0 failed on our machine with a protocol header mismatch.
 
 ### House rules
 
@@ -286,7 +286,7 @@ Measured on the dev site from the app's own logs (`npm run timings`).
 | Re-check on an edit (trigger → alerts stored) | 0.8–1.9 s (n=5) | handler duration in the logs, 19 Dec 2026 |
 | Override with new decision | _pending_ | resolver duration |
 | Rovo answer, "Why don't we retry payments?" | _pending_ | stopwatch |
-| MCP `tools/call search-decisions` from Claude Code | _pending_ | client log |
+| MCP `tools/call search-decisions` (official MCP SDK, development install) | **2.6 s** (n=3, 1.7–3.5 s) | `scripts/dev/mcp-probe.mjs`, 21 Dec 2026. Claude Code's own client hit a protocol header mismatch, see [docs/MCP.md](docs/MCP.md) |
 
 ### Claims → code → test
 
