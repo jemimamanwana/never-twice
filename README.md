@@ -11,7 +11,16 @@
 
 > AUTHOR Jemima Manwana
 
-**Judges:** the [10-minute codelab](docs/CODELAB.md) walks through every feature with what to click, what you should see, and a fallback for each step. Film: FILM_LINK_PLACEHOLDER
+**Judges:** the [10-minute codelab](docs/CODELAB.md) walks through every feature with what to click, what you should see, and a fallback for each step. Film: coming 22 Dec. Browser replay, nothing to install: [https://jemimamanwana.github.io/never-twice/](https://jemimamanwana.github.io/never-twice/).
+
+**Verified**
+
+- **Clean-site install** (20 Dec 2026): production install on a fresh site, demo company loaded, logged in production.
+- **Production smoke test** (21 Dec 2026): a re-check on that site raised INC-12 + ADR-007 in 1.4 s (production logs).
+- **Rovo tool calls** (21 Dec 2026): `prepare-evidence` called by the agent, 1.6–2.3 s per call in the app's logs.
+- **Bitbucket** (21 Dec 2026): on the `kopano-checkout` demo repo, the retry-without-key pull request is blocked and the one-key retry passes (Bitbucket mergeability API).
+- **MCP** (21 Dec 2026): a session with the official MCP SDK lists all 7 tools and calls `search-decisions` ([recorded run](docs/MCP.md#recorded-session)).
+- **Runs on Atlassian** (21 Dec 2026): `forge eligibility` reports both apps eligible, development and production.
 
 ## Repeats are real
 
@@ -76,7 +85,7 @@ All of it. There is no server of ours and no external network call.
 | Screens | Custom UI inside Jira and Confluence, styled with `@atlaskit/tokens` | Panel, HQ, settings, Incident Desk, Decision Timeline |
 | Gates | `jira:workflowValidator` (Preview), `bitbucket:mergeCheck` | The block and sign-off rules |
 | Chat and IDE | `rovo:agent`, 7 `action`s, `rovo:mcp` (Preview) served at `mcp.atlassian.com` | The tools and the prompt. The engine makes no LLM calls: the agent only phrases what the tools return |
-| Graph | Teamwork Graph API (Preview), as the user, enrichment only | Falls back to the ledger when it errors or isn't set up |
+| Graph | Teamwork Graph API: code path present, not verified live | Answers come from the ledger |
 | **Runs on Atlassian** | `forge eligibility` on 21 Dec 2026: both apps, development and production, **eligible** | No `external` egress in either manifest |
 
 ## How each bonus is met
@@ -85,8 +94,7 @@ All of it. There is no server of ours and no external network call.
 |---|---|---|
 | **Best Agents** (Rovo) | `rovo:agent` *Never Twice* + 7 reusable `action`s with typed inputs (`search-decisions`, `check-precedent`, `check-diff`, `record-decision`, `explain-why`, `who-knows`, `prepare-evidence`) | The prompt (`resources/agent/prompt.txt`) cites INC/ADR ids, says "no recorded decision" instead of guessing, and can't sign off (house rule 2) |
 | **Best app with Atlassian MCP** | `rovo:mcp` `precedent-mcp`, the same 7 actions | Verified on 21 Dec 2026 with the **official MCP SDK** against the development install: `tools/list` returns all 7 tools, `search-decisions` answers in 1.7–3.5 s with INC-12 and ADR-007 first ([recorded run](docs/MCP.md#recorded-session), `scripts/dev/mcp-probe.mjs`). Claude Code's built-in client and `mcp-remote` 0.19.0 failed on our machine with a protocol header mismatch |
-| **Teamwork Graph** | Teamwork Graph API via `requestTeamworkGraph`, as the user | Enriches who-knows, related work and goals, labelled *via Teamwork Graph*; the ledger answers without it (`src/twg/`, `src/forge/twg.ts`) |
-| **Marketplace** | Paid listing with the standard free trial | No feature is gated on the licence, and `test/licence.test.ts` fails if gating appears ([SUBMISSION.md](SUBMISSION.md)) |
+| **Marketplace** | Marketplace-ready | Listing text, privacy, terms and support prepared ([docs/MARKETPLACE.md](docs/MARKETPLACE.md)); submitted after judging so judges keep the free install links. No feature is gated on the licence (`test/licence.test.ts`) |
 | *Beyond the bonuses:* **Bitbucket** | A second Forge app with `bitbucket:mergeCheck` | Verified on 21 Dec 2026 on the `kopano-checkout` demo repo through Bitbucket's mergeability API: the retry-without-key pull request is blocked, the one-key retry passes |
 | *Beyond the bonuses:* **Runs on Atlassian** | Both apps | `forge eligibility`: eligible, development and production (21 Dec 2026) |
 
@@ -108,16 +116,18 @@ All of it. There is no server of ours and no external network call.
 | **Design** | A plain-English verdict first, evidence under it, one primary action; loading, empty and error states; light and dark via `@atlaskit/tokens`; axe-checked; live updates without reloads | `static/panel/src/Panel.tsx`, `static/hq/src/Hq.tsx`, `static/hq/src/Desk.tsx`, `src/shared/copy.ts` |
 | **Impact** | A repeat of a sev-1 duplicate-charge incident is caught while the ticket is written, blocked at the Jira transition and at the merge, and signed off on the record | `gateDecision` (`src/signoff/gate.ts`), `runMergeCheck` (`apps/bitbucket/src/check.ts`), `authorize` (`src/signoff/policy.ts`) |
 | **Innovation** | Incident *governance*, not search: guardrails with an owner and a severity, sign-off with authority, house rules enforced in code, and the same memory in the IDE through MCP | `overrideAlert` (`src/alerts/service.ts`), `test/house-rules.test.ts`, `src/actions/core.ts`, [docs/MCP.md](docs/MCP.md) |
-| **Presentation** | The film, this page, the codelab, and a replay anyone can open | [Film](FILM_LINK_PLACEHOLDER), [codelab](docs/CODELAB.md), [replay](REPLAY_LINK_PLACEHOLDER) |
+| **Presentation** | The film, this page, the codelab, and a replay anyone can open | Film: coming 22 Dec; [codelab](docs/CODELAB.md), [replay](https://jemimamanwana.github.io/never-twice/) |
 
+<!-- "See it work" is hidden until docs/img/panel.png, gate.png, merge.png and hq.png exist. Remove this comment wrapper to show it.
 ## See it work
 
 | | |
 |---|---|
-| ![The Never Twice panel on a retry ticket](docs/img/panel.png) | **The catch.** *This would repeat INC-12 (sev-1, 1,312 customers charged twice).* The incident first, then the decision it breaks, each with a receipt. |
-| ![The Jira transition blocked](docs/img/gate.png) | **The gate.** The work item can't move to In Progress until someone with authority signs off, with a reason. |
-| ![Bitbucket merge check blocked](docs/img/merge.png) | **The merge.** A pull request that retries a charge without an idempotency key is blocked, citing INC-12. |
-| ![Never Twice HQ evidence pack](docs/img/hq.png) | **The evidence.** Every catch, sign-off and override, exported as a pack an auditor can verify. |
+| <img src="docs/img/panel.png" width="420" alt="The Never Twice panel on a retry ticket"> | **The catch.** *This would repeat INC-12 (sev-1, 1,312 customers charged twice).* The incident first, then the decision it breaks, each with a receipt. |
+| <img src="docs/img/gate.png" width="420" alt="The Jira transition blocked"> | **The gate.** The work item can't move to In Progress until someone with authority signs off, with a reason. |
+| <img src="docs/img/merge.png" width="420" alt="Bitbucket merge check blocked"> | **The merge.** A pull request that retries a charge without an idempotency key is blocked, citing INC-12. |
+| <img src="docs/img/hq.png" width="420" alt="Never Twice HQ evidence pack"> | **The evidence.** Every catch, sign-off and override, exported as a pack an auditor can verify. |
+-->
 
 ## The problem
 
@@ -134,26 +144,26 @@ It speaks payments: duplicate charges, chargeback spikes, reconciliation breaks,
 ```mermaid
 flowchart LR
   subgraph Sources
-    C[Confluence<br/>ADRs, postmortems,<br/>decision macros]
-    J[Jira<br/>incidents, comment threads]
+    C["Confluence<br/>ADRs, postmortems,<br/>decision macros"]
+    J["Jira<br/>incidents, comment threads"]
   end
   subgraph Forge["Never Twice on Forge (Runs on Atlassian)"]
-    I[Ingestion<br/>extractors, content hashes]
-    L[(Ledger<br/>custom entities + BM25 index)]
-    E[Engine<br/>BM25 + signals,<br/>conflict classifier]
+    I["Ingestion<br/>extractors, content hashes"]
+    L[("Ledger<br/>custom entities + BM25 index")]
+    E["Engine<br/>BM25 + signals,<br/>conflict classifier"]
     A[7 actions]
   end
-  C -- page events, rescan --> I
-  J -- issue events, rescan --> I
+  C -->|"page events, rescan"| I
+  J -->|"issue events, rescan"| I
   I --> L --> E
-  E --> P[Issue panel, badge,<br/>Repeat risk field, comment]
+  E --> P["Issue panel, badge,<br/>Repeat risk field, comment"]
   E --> G[Workflow gate]
-  E --> H[HQ, Incident Desk,<br/>evidence packs]
+  E --> H["HQ, Incident Desk,<br/>evidence packs"]
   L --> A
   A --> R[Rovo agent]
-  A --> M[MCP: Claude Code, Cursor]
-  L -. export guardrails.json .-> B[Never Twice for Bitbucket<br/>merge check]
-  T[Teamwork Graph] -. enrichment only .-> A
+  A --> M["MCP: any MCP client"]
+  L -.->|"export guardrails.json"| B["Never Twice for Bitbucket<br/>merge check"]
+  T["Teamwork Graph<br/>(code path, not verified live)"] -.->|"optional"| A
 ```
 
 Retrieval is deterministic and explainable, inside Forge. No LLM calls.
@@ -187,7 +197,7 @@ One alert per document. An incident is one document too: the decision taken in i
 
 - **Sign-off with authority.** Acknowledging or overriding needs a written reason, saved with the person's accountId (from the Forge invocation context only), name, approver role and time. When an admin names approvers, only they can sign off a sev-1 guardrail, and never on their own work or a guardrail they own. Everyone else gets **Request sign-off**, which mentions the approvers in a Jira comment. With no approvers named, the default is permissive (see **Known limits**): the sev-1 card and the settings page say so.
 - **Override with new decision** records the new decision, retires the old one (struck through in the Decision Timeline macro) and writes an ADR page in Confluence.
-- **Written back into Jira.** A read-only *Repeat risk* field (`none`, `related`, `conflict`, `repeat-incident`), searchable with `project = PAY AND "Repeat risk" = repeat-incident`; one comment per new repeat-incident or conflict alert, in the product's voice; and **The Incident Desk** dashboard gadget (open repeat incidents, what was caught this week, pending sign-offs, days since a repeat-incident risk went ahead).
+- **Written back into Jira.** A read-only *Repeat risk* field (`none`, `related`, `conflict`, `repeat-incident`), searchable with `project = PAY AND "Repeat risk" = repeat-incident`; one comment per new repeat-incident or conflict alert, in the product's voice; and **The Incident Desk** dashboard gadget (open repeat incidents, what was caught this week, sign-offs still waiting, days since a repeat-incident risk went ahead).
 - **Live.** Panels, HQ and the Incident Desk refresh on their own over Forge Realtime. A ping carries no data, only an opaque hash of the issue key, and each screen refetches through its own permission-checked resolver.
 - **Evidence pack.** HQ → Evidence exports one guardrail or a date range: the incident, the controls, what it caught, and every exception with who signed off and their role, as JSON and Markdown with a SHA-256 over canonical JSON. `node scripts/verify-pack.mjs pack.json` checks it offline.
 
@@ -206,9 +216,9 @@ One alert per document. An incident is one document too: the decision taken in i
 | `jira:adminPage` | Settings: thresholds, scope, approvers, protected paths, the demo company |
 | `macro` | Decision Timeline in Confluence |
 | `action` ×7 + `rovo:agent` | The *Never Twice* agent |
-| `rovo:mcp` | The same 7 actions as MCP tools for Claude Code, Cursor and VS Code |
+| `rovo:mcp` | The same 7 actions as MCP tools for any MCP client; verified with the official MCP SDK |
 | Forge Realtime | Live updates |
-| Teamwork Graph API | Related work, people and goals, as the user; optional |
+| Teamwork Graph API | Code path present, not verified live; answers come from the ledger |
 | `bitbucket:mergeCheck` (second app) | The merge gate |
 
 ### The agent and MCP
@@ -220,10 +230,10 @@ One alert per document. An incident is one document too: the decision taken in i
 | `check-diff` | GET | The merge-gate checkers on a pasted diff, citing the incident each finding would repeat |
 | `record-decision` | CREATE | Records a decision; `supersedes: ADR-007` retires the old one. The agent confirms with the person first |
 | `explain-why` | GET | The decision chain on a topic, oldest first, superseded entries included |
-| `who-knows` | GET | People ranked from the ledger (deciders, then assignees and commenters), enriched by Teamwork Graph when available |
+| `who-knows` | GET | People ranked from the ledger (deciders, then assignees and commenters) |
 | `prepare-evidence` | GET | Audit evidence for a guardrail, issue or date range: "who signed off on this exception?" |
 
-Answers only include sources the person asking can open, and the agent says "no recorded decision" instead of guessing. **From the IDE:** connect to `https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a` once a site admin has turned the tools on: [docs/MCP.md](docs/MCP.md). Verified on 21 Dec 2026 with the official MCP SDK against the development install (7 tools listed, `search-decisions` answered in 1.7–3.5 s); Claude Code's built-in client and `mcp-remote` 0.19.0 failed on our machine with a protocol header mismatch.
+Answers only include sources the person asking can open, and the agent says "no recorded decision" instead of guessing. **From any MCP client:** connect to `https://mcp.atlassian.com/forge/49ec543c-db12-4350-9342-3e4c98f3365a` once a site admin has turned the tools on: [docs/MCP.md](docs/MCP.md). Verified on 21 Dec 2026 with the official MCP SDK against the development install (7 tools listed, `search-decisions` answered in 1.7–3.5 s); Claude Code's built-in client and `mcp-remote` 0.19.0 failed on our machine with a protocol header mismatch.
 
 ### House rules
 
@@ -274,21 +284,11 @@ How we got there, honestly: the first run caught 8/10. The two misses led to thr
 
 Every engine change has to earn its place on a sealed set it has never seen. We record the hash first, run each engine once, and ship only if the new engine wins. We changed nothing after a run, so every score below stands as measured.
 
-10 work items written by someone who didn't tune the engine, kept in [`eval/heldout/`](eval/heldout/) and scored by `npm run eval:heldout`. The engine and thresholds were frozen before the cases were written; failures are reported here as they are.
-
-| Set (held-out, engine frozen) | Result |
-|---|---|
-| Should alert | **3 / 5 caught** (recall 60%) |
-| Should NOT alert | **3 / 5 false positives** |
-| Precision | **50%** (3 right of 6 alerted) |
-
-Next to the seed eval's 10/10 and 0/10, this is the number to believe for wording the engine hasn't seen. Run once on 20 Dec 2026, with no engine change before it; every miss and false positive is listed under **Known limits** below.
-
-**What happened next.** We traced each failure to its cause and changed the engine for the general cases behind them (not the ten sentences): a citation like "(ADR-012)" was read as part of a rule; one shared noun ("dashboard cards") was enough for a conflict; a fix for an incident read as a repeat of it; and taking away something a rule requires ("remove the signature check") wasn't recognised. Because the changes were made after reading these cases, the set is retired to a regression test ([`test/heldout-v1.test.ts`](test/heldout-v1.test.ts)) and gives no score. A second set, written independently, is run once and reported here:
+**Retired (v1).** The first held-out set, 10 work items in [`eval/heldout/`](eval/heldout/), caught 3 of 5 risky items with 3 false positives in 5 safe ones (20 Dec 2026). We then changed the engine for the general causes behind those failures, so the set can no longer give a fair score. It is now a regression test ([`test/heldout-v1.test.ts`](test/heldout-v1.test.ts)). Held-out v2 and v3 below are the headline results.
 
 **Held-out v2.** 20 work items (10 risky, 10 safe) in [`eval/heldout-v2.json`](eval/heldout-v2.json), SHA-256 `3a6aa18f01d5b7c1573614cf7a9edee73180d9cd0a3abbdc7ff31e71bcaf3906`.
 
-- **Provenance.** Written outside the engine work and handed over as a finished file on 20 Dec 2026, after every engine v2 change was committed. Nobody working on the engine read the cases before both engines were scored. The hash was recorded before the first run and checked again after the last.
+- **Provenance.** Generated by an AI model in a separate chat with no access to the engine or its code (like v3), and supplied as a finished file on 20 Dec 2026, after every engine v2 change was committed. Nobody working on the engine read the cases before both engines were scored. It is not human-written, so it may share blind spots with how a model phrases work items. The hash was recorded before the first run and checked again after the last.
 - **Method.** Each engine was run once on the file, with no change to labels, thresholds or code between the runs: the old engine as shipped (`never-twice` at `78fe711`) and engine v2 (`530995c`). Both used the same scorer (`scripts/eval-heldout.ts`). A risky case counts as caught only when the expected guardrail is raised as a warning (`repeat-incident` or `conflict`). A safe case is a false positive if it gets any card. It is a **false block** if it gets a warning, because only warnings stop a workflow transition or a merge; `related` cards are information only.
 
 | Held-out v2 (run once per engine) | Old engine | Engine v2 (shipped) |
@@ -304,7 +304,7 @@ Next to the seed eval's 10/10 and 0/10, this is the number to believe for wordin
 
 **Engine v2 is better on every measure and worse on none, so it ships.** Sample size: with 10 cases a class, one case is 10 points, so a difference of 2 or 3 cases shows a direction, not a significant result. Cards on safe items are the main thing to improve. Most are information cards that never block; the ones that would block are listed under **Known limits**. Nothing was changed in response to these cases.
 
-**Held-out v3.** One more engine round (v3) targeted the false-block classes v2 showed: adding a required safeguard read as a repeat, and logging, counting or provider-side handling of an action read as doing it. Because v3 was built after reading v2's failures, v2 is retired to a regression test ([`test/heldout-v2.test.ts`](test/heldout-v2.test.ts)), and v3 had to beat v2 on a new set to ship. That set is 20 work items (10 risky, 10 safe) in [`eval/heldout-v3.json`](eval/heldout-v3.json), SHA-256 `864a71a531513418a3f11fcc19960bf5886824cb6c34ec47de2741fc46ea37cd`.
+**Held-out v3.** One more engine round (v3) targeted the false-block classes v2 showed: adding a required safeguard read as a repeat, and logging, counting or provider-side handling of an action read as doing it. Because v3 was built after reading v2's failures, v2 is retired to a regression test (pinned on the unshipped `engine-v3` branch, not in `main`), and v3 had to beat v2 on a new set to ship. That set is 20 work items (10 risky, 10 safe) in [`eval/heldout-v3.json`](eval/heldout-v3.json), SHA-256 `864a71a531513418a3f11fcc19960bf5886824cb6c34ec47de2741fc46ea37cd`.
 
 - **Provenance.** Generated by an AI model in a separate chat with no access to the engine or its code, and supplied as a finished file on 20 Dec 2026, after both engines were frozen. It was not opened before scoring. It is not human-written: it may share blind spots with how a model phrases work items, and nobody reviewed the labels before the run. They are kept exactly as supplied.
 - **Method.** Same scorer and definitions as v2, run once per engine: engine v2 (`never-twice` at `3e6ee30`, engine code unchanged since `f36ab54`) and engine v3 (`engine-v3` at `c3f4c9e`, engine code unchanged since `e2923a9`). The hash was checked before and after. Per-case outcomes for both engines (guardrail refs only) are in [`eval/heldout-v3.results.json`](eval/heldout-v3.results.json).
@@ -335,14 +335,14 @@ The engines differ on one case of 20: on a safe item that adds idempotency test 
 
 ### Live timings
 
-Measured on the dev site from the app's own logs (`npm run timings`).
+Measured from the app's own logs (`npm run timings` on the development site; `forge logs -e production` for the production rows).
 
 | Step | Median (n, range) | How it's measured |
 |---|---|---|
 | Issue created → alert stored | **6.0 s** (n=2, 4.5–6.0 s) | Jira `created` → Never Twice's log line, 7 Dec 2026 |
 | Re-check on an edit (trigger → alerts stored) | 0.8–1.9 s (n=5) | handler duration in the logs, 19 Dec 2026 |
-| Override with new decision | _pending_ | resolver duration |
-| Rovo answer, "Why don't we retry payments?" | _pending_ | stopwatch |
+| Rovo action `prepare-evidence` (Never Twice's handler time, not the full Rovo answer) | 1.6–2.3 s (n=2) | handler duration in the development logs, 21 Dec 2026 |
+| Re-check on an edit, production install on a fresh site | 1.4 s (n=1), alerts INC-12 + ADR-007 | handler duration in the production logs, 21 Dec 2026 |
 | MCP `tools/call search-decisions` (official MCP SDK, development install) | **2.5 s** (n=4, 1.7–3.5 s) | `scripts/dev/mcp-probe.mjs`, 21 Dec 2026. Claude Code's own client hit a protocol header mismatch, see [docs/MCP.md](docs/MCP.md) |
 
 ### Claims → code → test
@@ -367,12 +367,14 @@ Measured on the dev site from the app's own logs (`npm run timings`).
 ## What is real
 
 > **Live on Atlassian:** the Forge app (ingestion, ledger, engine, panel, badge, gate, Repeat risk field, comments, HQ, Incident Desk, settings, Decision Timeline, 7 actions, Rovo agent, MCP server) running on a development site, and the Bitbucket app on a real workspace with a demo repository.
+> **Production install on a fresh site:** `nevertwice-testing`, installed from the production link with the demo company loaded (20 Dec 2026). Smoke test on 21 Dec 2026: a re-check raised INC-12 + ADR-007 in 1.4 s.
+> **Bitbucket, verified:** on 21 Dec 2026, Bitbucket's mergeability API reported the Never Twice check failed (blocking) on the retry-without-key pull request and passed on the one-key retry in `kopano-checkout`.
 > **Demo data:** Kopano Pay, its people, incidents, amounts, pages, work items and the `kopano-checkout` repository are fictional, written by us.
 > **Real data:** the Public Jira Dataset in the studies (16 public Jira instances), used read-only and offline.
 
 **Known limits, and how the product contains them**
 
-We measure these rather than hide them, and the product is built so none of them can do damage. A warning never changes or deletes work. Every warning can be cleared in one click with a written reason, which goes into the audit trail. The workflow gate fails open on our own errors. The engine leans cautious on purpose: in payments, a needless warning costs a minute, and a missed repeat costs a duplicate-charge incident.
+We measure these rather than hide them. A warning never changes or deletes work, every block clears in one click with a written reason that goes into the audit trail, and the workflow gate fails open on our own errors. But a missed repeat can still ship, which is why recall is published next to the baselines. The engine leans cautious on purpose: in payments, a needless warning costs a minute, and a missed repeat costs a duplicate-charge incident.
 
 *Matching accuracy*
 
