@@ -10,7 +10,7 @@ Everything Devpost asks for, in one place, matching the README. Still to fill: `
 - [ ] **Test-site instructions**: the "Try it in 3 minutes" box below (also at the top of the README)
 - [ ] **Seed path**: "Load the demo company" in Never Twice settings (no script needed); `npm run seed` as the alternative
 - [x] **Public YouTube video**: https://youtu.be/SlZaysmQ4zk (script: [docs/VIDEO.md](docs/VIDEO.md))
-- [ ] Film length under 3 minutes: check once YouTube finishes processing (on 22 Dec it still reported no length or thumbnail)
+- [x] Film length under 3 minutes: 2:51
 - [x] **Public repo** (the clean copy, after the history rewrite): https://github.com/jemimamanwana/never-twice
 - [ ] **Category**: Apps for Specialized Industries (payments)
 - [ ] **Bonuses**: Best Agents and Best app with Atlassian MCP, each explained below with module names and screenshots. Marketplace: ready, submitted after judging (see below)

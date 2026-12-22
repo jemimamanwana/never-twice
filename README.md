@@ -11,7 +11,7 @@
 
 > AUTHOR Jemima Manwana
 
-[![Watch the Never Twice film](docs/img/film-thumbnail.png)](https://youtu.be/SlZaysmQ4zk)
+[![Watch the Never Twice film](https://img.youtube.com/vi/SlZaysmQ4zk/maxresdefault.jpg)](https://youtu.be/SlZaysmQ4zk)
 
 **Judges:** the [10-minute codelab](docs/CODELAB.md) walks through every feature with what to click, what you should see, and a fallback for each step. Film: [https://youtu.be/SlZaysmQ4zk](https://youtu.be/SlZaysmQ4zk). Landing page: [https://jemimamanwana.github.io/never-twice/](https://jemimamanwana.github.io/never-twice/). Browser replay, nothing to install: [https://jemimamanwana.github.io/never-twice/replay/](https://jemimamanwana.github.io/never-twice/replay/).
 
