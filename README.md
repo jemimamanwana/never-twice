@@ -17,10 +17,13 @@
 
 **Verified**
 
+- **Security review** (16 Dec 2026): every resolver, Rovo action and MCP tool, the workflow gate and the merge check; each rule and its test in [docs/SECURITY.md](docs/SECURITY.md).
+- **Bitbucket merge check** (14–15 Dec, 21 Dec 2026): on the `kopano-checkout` demo repo, PR #1 (a retry without an idempotency key) is blocked and PR #2 passes. PR #1 passes only after the Head of Payments, the listed approver, approves, and is blocked again when the approval is withdrawn (merge-check logs). Re-checked on 21 Dec through the Bitbucket mergeability API.
+- **Jira workflow gate** (19 Dec 2026): blocked PAY-41's move to In Progress (development logs).
 - **Clean-site install** (20 Dec 2026): production install on a fresh site, demo company loaded, logged in production.
+- **Development smoke test** (21 Dec 2026): Load the demo company; the retry ticket raised a repeat incident and a conflict; the override was signed off by the Head of Payments; the exported evidence pack passes `scripts/verify-pack.mjs`; Clear demo removed the demo decision and its ADR page (development logs and the evidence pack).
 - **Production smoke test** (21 Dec 2026): a re-check on that site raised INC-12 + ADR-007 in 1.4 s (production logs).
 - **Rovo tool calls** (21 Dec 2026): `prepare-evidence` called by the agent, 1.6–2.3 s per call in the app's logs.
-- **Bitbucket** (21 Dec 2026): on the `kopano-checkout` demo repo, the retry-without-key pull request is blocked and the one-key retry passes (Bitbucket mergeability API).
 - **MCP** (21 Dec 2026): a session with the official MCP SDK lists all 7 tools and calls `search-decisions` ([recorded run](docs/MCP.md#recorded-session)).
 - **Runs on Atlassian** (21 Dec 2026): `forge eligibility` reports both apps eligible, development and production.
 
