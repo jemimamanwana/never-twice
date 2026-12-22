@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Never Twice: in payments, every incident should only happen once</title>
+<meta name="description" content="Never Twice turns postmortems and decisions into live guardrails for payments teams, in Jira, Bitbucket and Rovo. A Forge app that runs on Atlassian.">
+<meta name="theme-color" content="#0F1A2B">
+<link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="wordmark" href="./">Never Twice</a>
+  <nav aria-label="Project">
+    <a href="replay/">Replay</a>
+    <a href="https://github.com/jemimamanwana/never-twice/blob/main/docs/CODELAB.md">Codelab</a>
+    <a href="https://github.com/jemimamanwana/never-twice">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="pitch">
+    <div class="hero-text">
+      <h1 id="pitch">In payments, every incident should only happen once.</h1>
+      <p class="lede">Never Twice turns postmortems and decisions into live guardrails. When a Jira work item, a pull request or a question in chat would repeat a past incident, it says so where the work happens, with the evidence, who decided, and when.</p>
+      <div class="actions">
+        <a class="btn primary" href="replay/">Try the replay</a>
+        <a class="btn" href="https://developer.atlassian.com/console/install/49ec543c-db12-4350-9342-3e4c98f3365a?signature=AYABeGPIXJUgzZJV530PrpAdmnAAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBkQzHxVPulGxjbUVUyttnKgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDA7mRZNqriBDOoyGvwIBEIA7henfLazPd0eBHzxAQdm%2B38NCDmrIkYXhzus2HF8YNQybQblgySuPgTKc56kEjRYT0NNF9tpHmsFlWfoAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF0OTBU52Lk3EKw2O2HhsBAAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMv4jD%2FHdKGTBFyUaSAgEQgDs3tb%2FyaLntzP8Zv74mOcv9zzv7XcmhapG26Hg5PolW1O6SgVmOtWk21MScffAsdKGBm8V8T6UCcQyJ3QAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAXnq95lz1ATV59iGC%2B1A8woAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyzD8r%2FPOFCBRAMOE4CARCAOy8u7632m4%2FPUcdHO%2BEDEmk3cnh9WMQ%2BXXsUO0MzOZhxlKiQ34UHfl9DIjUT1TrklOJw8TqGhXF0WYX9AgAAAAAMAAAQAAAAAAAAAAAAAAAAAApZlBVZtmNz1C07vXbEF4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKx7me3L3Bn1HEwOTSUY0oiP%2BGMz8LIK2y798BhjYaBujZRpwz4Pmj3dPd6rB6m3wV8HzdcvvfC4l4WajwPSDbl2kM%3D&amp;product=jira&amp;product=confluence">Install</a>
+        <a class="btn" href="https://github.com/jemimamanwana/never-twice/blob/main/docs/CODELAB.md">Codelab</a>
+        <a class="btn" href="https://github.com/jemimamanwana/never-twice">GitHub</a>
+      </div>
+      <p class="fine">The replay runs the real engine and screens in your browser, on fictional demo data. Install is free during judging, with no licence needed.</p>
+    </div>
+
+    <figure class="receipt" aria-labelledby="receipt-caption">
+      <div class="paper">
+        <p class="merchant">Kopano Pay<br>Card payment</p>
+        <table class="lines">
+          <caption id="receipt-caption" class="sr">A receipt: one R 418.00 charge goes through; the same charge, retried after a gateway timeout, is blocked by Never Twice because it would repeat incident INC-12.</caption>
+          <tbody>
+            <tr class="line l1"><td>Charge, card ending 4242</td><td>R 418.00</td></tr>
+            <tr class="line l2"><td>Gateway timeout</td><td>retrying</td></tr>
+            <tr class="line l3 dup"><td>Charge, card ending 4242</td><td>R 418.00</td></tr>
+          </tbody>
+        </table>
+        <p class="stamp" aria-hidden="true"><span>Never Twice</span>Blocked: would repeat INC-12</p>
+        <p class="tear">Total charged <strong>R 418.00</strong>, once.</p>
+      </div>
+    </figure>
+  </section>
+
+  <section class="proof" aria-labelledby="proof-title">
+    <h2 id="proof-title">Repeats are real</h2>
+    <p class="section-lede">We replayed the fixed bugs in 16 public Jira instances, using the Public Jira Dataset (MSR 2022).</p>
+    <table class="ledger">
+      <tbody>
+        <tr><th scope="row">488,260</th><td>fixed bugs, replayed in order with no lookahead</td></tr>
+        <tr><th scope="row">6.2%</th><td>came back as a duplicate, regression, caused bug or reopen (95% CI 5.3–7.1%)</td></tr>
+        <tr><th scope="row">93.7%</th><td>of the linked repeats never mention the original bug</td></tr>
+      </tbody>
+    </table>
+    <p class="note">The lesson existed. The new ticket never pointed to it. Method, baselines and limits: <a href="https://github.com/jemimamanwana/never-twice#evidence">Evidence</a>.</p>
+  </section>
+
+  <section class="gates" aria-labelledby="gates-title">
+    <h2 id="gates-title">One memory, three gates</h2>
+    <p class="section-lede">The memory is a ledger of guardrails, read from Confluence ADRs, postmortems and decision macros and from Jira incident threads. Each one keeps its receipt: the source, who decided, and when. Three gates consult it.</p>
+
+    <article class="gate text-only">
+      <div class="gate-text">
+        <h3>The work item, in Jira</h3>
+        <p>The Never Twice panel says <q>This would repeat INC-12</q> while the ticket is still being written, then names the decision it breaks. The workflow gate won't let it move to In Progress until someone with authority signs off, with a reason.</p>
+      </div>
+      <!-- screenshots hidden until docs/img has them:
+      <div class="shots">
+        <img src="img/panel.png" width="840" height="560" loading="lazy" alt="The Never Twice panel on a retry ticket: repeat incident INC-12 first, then the ADR-007 conflict, each with evidence.">
+        <img src="img/gate.png" width="840" height="560" loading="lazy" alt="The Jira transition to In Progress blocked by the Never Twice gate, with the reason.">
+      </div>
+      -->
+    </article>
+
+    <article class="gate text-only">
+      <div class="gate-text">
+        <h3>The code, in Bitbucket</h3>
+        <p>A pull request that retries a charge without an idempotency key is blocked at merge, citing INC-12 and what it cost last time. The same retry with one key reused on every attempt passes. An approval from a listed approver is the sign-off.</p>
+      </div>
+      <!-- screenshots hidden until docs/img has them:
+      <div class="shots">
+        <img src="img/merge.png" width="840" height="560" loading="lazy" alt="A Bitbucket pull request blocked by the Never Twice merge check, citing INC-12.">
+      </div>
+      -->
+    </article>
+
+    <article class="gate">
+      <div class="gate-text">
+        <h3>The conversation, in Rovo and over MCP</h3>
+        <p>Ask the Never Twice agent <q>Has this been tried before?</q> before writing the code. The same seven tools are served over MCP; we verified them with the official MCP SDK.</p>
+      </div>
+      <div class="shots">
+        <img src="img/mcp.png" width="1100" height="345" loading="lazy" alt="Terminal output of the MCP probe: seven tools listed, and search-decisions returning INC-12 and ADR-007 first.">
+      </div>
+    </article>
+
+    <article class="gate text-only evidence">
+      <div class="gate-text">
+        <h3>Every sign-off, on the record</h3>
+        <p>Never Twice HQ exports an evidence pack: the incident, what it caught, and every exception with who signed off and their role. A SHA-256 over the pack lets an auditor check it offline.</p>
+      </div>
+      <!-- screenshots hidden until docs/img has them:
+      <div class="shots">
+        <img src="img/hq.png" width="840" height="560" loading="lazy" alt="Never Twice HQ, Evidence tab, with an exported evidence pack.">
+      </div>
+      -->
+    </article>
+  </section>
+
+  <section class="film" aria-labelledby="film-title">
+    <h2 id="film-title">The film</h2>
+    <div class="film-frame">
+      <iframe src="https://www.youtube-nocookie.com/embed/SlZaysmQ4zk?autoplay=1" srcdoc="&lt;!DOCTYPE html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;title&gt;Never Twice, the film&lt;/title&gt;&lt;style&gt;html,body{margin:0;height:100%;background:#0F1A2B}a{display:block;height:100%;position:relative}img{width:100%;height:100%;object-fit:cover;display:block}span{position:absolute;left:6.9%;top:76%;background:#F5B843;color:#0F1A2B;font:600 clamp(13px,3.2vw,22px) system-ui,sans-serif;padding:.7em 1.2em;border-radius:8px;white-space:nowrap}a:focus-visible span,a:hover span{outline:3px solid #EEF2F7;outline-offset:3px}&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;a href=&quot;https://www.youtube-nocookie.com/embed/SlZaysmQ4zk?autoplay=1&quot;&gt;&lt;img src=&quot;img/film-poster.png&quot; alt=&quot;&quot;&gt;&lt;span&gt;Play the film&lt;/span&gt;&lt;/a&gt;&lt;/body&gt;&lt;/html&gt;" title="Never Twice, the film (YouTube)" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    </div>
+    <p class="note">Or watch it on YouTube: <a href="https://youtu.be/SlZaysmQ4zk">youtu.be/SlZaysmQ4zk</a>.</p>
+  </section>
+
+  <section class="facts" aria-labelledby="facts-title">
+    <h2 id="facts-title">What runs where</h2>
+    <ul>
+      <li>Everything runs on Atlassian Forge: no server of ours, no external network call. <code>forge eligibility</code> reports both apps eligible for Runs on Atlassian.</li>
+      <li>The engine is deterministic: BM25, structured signals and rules, no LLM calls. The Rovo agent only phrases what the tools return.</li>
+      <li>Kopano Pay, its people, incidents and amounts are fictional demo data.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Never Twice, an entry for Codegeist 2026 (Apps for Specialized Industries). <a href="https://github.com/jemimamanwana/never-twice">Source on GitHub</a>, MIT licence. Set in IBM Plex, SIL Open Font License.</p>
+</footer>
+</body>
+</html>
