@@ -1,6 +1,6 @@
 # Codegeist 2026 submission: Never Twice
 
-Everything Devpost asks for, in one place, matching the README. Still to fill: `FILM_LINK_PLACEHOLDER` (the film is due 22 Dec) and `AUTHOR_HOOK_PLACEHOLDER`.
+Everything Devpost asks for, in one place, matching the README. Still to fill: `AUTHOR_HOOK_PLACEHOLDER`.
 
 ## Checklist (CLAUDE.md §9)
 
@@ -9,7 +9,8 @@ Everything Devpost asks for, in one place, matching the README. Still to fill: `
   - Bitbucket (optional, merge check): [Install Never Twice for Bitbucket](https://developer.atlassian.com/console/install/45c77f88-e8b9-460f-a1a8-1619da820d99?signature=AYABeOrwuoSLTn2rod3rezExko0AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBRTwR3Rr3bPA2pxbLoEpAPgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDP8BCVE0z5aveu5WrQIBEIA7c41q8hacwYJ1dsV2dzcHMIB%2B99Hi%2FmaqxTWh5RRB3IvSo2c8QKBteROU5QeU3BPCRQ8ia4q778cY8V4AB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHepeZmnAfevDWlnMeRasz%2BAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMg6dmYskqYRjSxAa%2BAgEQgDtk%2BylXXHxk%2FvecTUwLZh907c9P5XOSFoaH9eKQJLpPjyv3UNKaVbwmEChu7ypTpp2GSYFYHOrwPW4MXwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd7fadgOgDqx90xUX3ycQ3UAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwLfXJreXf8AOu3qIwCARCAO3D8MQy0I2EmsCoSbSQvNY6801gDOtzn5HSq6ieBwWJYLsm1wgxi3H6qnFsyGbGnxCC3o%2B3TGKw65IG7AgAAAAAMAAAQAAAAAAAAAAAAAAAAABIQ%2FyAHtqrTgMkPugdaM%2Fv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJ1exej%2BaCKy9nG%2BRXG999sjDnlFh4MUgBpssOU2CPwmtjJ4o%2Bd7b%2Bcoutjs1AZQ5wWyzLikfunbKncNXliLIoaHto%3D&product=bitbucket)
 - [ ] **Test-site instructions**: the "Try it in 3 minutes" box below (also at the top of the README)
 - [ ] **Seed path**: "Load the demo company" in Never Twice settings (no script needed); `npm run seed` as the alternative
-- [ ] **Public YouTube video**, under 3 minutes: FILM_LINK_PLACEHOLDER (script: [docs/VIDEO.md](docs/VIDEO.md))
+- [x] **Public YouTube video**: https://youtu.be/SlZaysmQ4zk (script: [docs/VIDEO.md](docs/VIDEO.md))
+- [ ] Film length under 3 minutes: check once YouTube finishes processing (on 22 Dec it still reported no length or thumbnail)
 - [x] **Public repo** (the clean copy, after the history rewrite): https://github.com/jemimamanwana/never-twice
 - [ ] **Category**: Apps for Specialized Industries (payments)
 - [ ] **Bonuses**: Best Agents and Best app with Atlassian MCP, each explained below with module names and screenshots. Marketplace: ready, submitted after judging (see below)
@@ -17,7 +18,7 @@ Everything Devpost asks for, in one place, matching the README. Still to fill: `
 - [ ] **Never gated on the licence**: no `appIsLicensed`, no `context.license` (enforced by `test/licence.test.ts`)
 - [ ] **README**: problem, architecture, design choices, eval numbers, setup, MCP guide, limits, licence
 - [ ] **Final run from a clean install on a second site**: install link → Load the demo company → the 3-minute path works end to end
-- [x] Replay published: https://jemimamanwana.github.io/never-twice/
+- [x] Landing page: https://jemimamanwana.github.io/never-twice/ ; replay: https://jemimamanwana.github.io/never-twice/replay/
 - [x] Held-out eval results in the README (sets v2 and v3 are the headline; v1 retired)
 - [ ] Screenshots saved to `docs/img/` (panel.png, gate.png, merge.png, hq.png); `mcp.png` is in
 - [ ] Production deploy has **no** `NT_DEMO_RESET` variable (the demo reset is development only)
@@ -78,10 +79,11 @@ forge, typescript, react, atlaskit, jira, confluence, bitbucket, rovo, mcp, forg
 
 ### Try it
 
-- Film: FILM_LINK_PLACEHOLDER (coming 22 Dec)
+- Film: https://youtu.be/SlZaysmQ4zk
 - Install (Jira + Confluence): [Install Never Twice for Jira + Confluence](https://developer.atlassian.com/console/install/49ec543c-db12-4350-9342-3e4c98f3365a?signature=AYABeGPIXJUgzZJV530PrpAdmnAAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBkQzHxVPulGxjbUVUyttnKgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDA7mRZNqriBDOoyGvwIBEIA7henfLazPd0eBHzxAQdm%2B38NCDmrIkYXhzus2HF8YNQybQblgySuPgTKc56kEjRYT0NNF9tpHmsFlWfoAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF0OTBU52Lk3EKw2O2HhsBAAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMv4jD%2FHdKGTBFyUaSAgEQgDs3tb%2FyaLntzP8Zv74mOcv9zzv7XcmhapG26Hg5PolW1O6SgVmOtWk21MScffAsdKGBm8V8T6UCcQyJ3QAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAXnq95lz1ATV59iGC%2B1A8woAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyzD8r%2FPOFCBRAMOE4CARCAOy8u7632m4%2FPUcdHO%2BEDEmk3cnh9WMQ%2BXXsUO0MzOZhxlKiQ34UHfl9DIjUT1TrklOJw8TqGhXF0WYX9AgAAAAAMAAAQAAAAAAAAAAAAAAAAAApZlBVZtmNz1C07vXbEF4X%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKx7me3L3Bn1HEwOTSUY0oiP%2BGMz8LIK2y798BhjYaBujZRpwz4Pmj3dPd6rB6m3wV8HzdcvvfC4l4WajwPSDbl2kM%3D&product=jira&product=confluence)
 - Install (Bitbucket, optional): [Install Never Twice for Bitbucket](https://developer.atlassian.com/console/install/45c77f88-e8b9-460f-a1a8-1619da820d99?signature=AYABeOrwuoSLTn2rod3rezExko0AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBRTwR3Rr3bPA2pxbLoEpAPgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDP8BCVE0z5aveu5WrQIBEIA7c41q8hacwYJ1dsV2dzcHMIB%2B99Hi%2FmaqxTWh5RRB3IvSo2c8QKBteROU5QeU3BPCRQ8ia4q778cY8V4AB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHepeZmnAfevDWlnMeRasz%2BAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMg6dmYskqYRjSxAa%2BAgEQgDtk%2BylXXHxk%2FvecTUwLZh907c9P5XOSFoaH9eKQJLpPjyv3UNKaVbwmEChu7ypTpp2GSYFYHOrwPW4MXwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd7fadgOgDqx90xUX3ycQ3UAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwLfXJreXf8AOu3qIwCARCAO3D8MQy0I2EmsCoSbSQvNY6801gDOtzn5HSq6ieBwWJYLsm1wgxi3H6qnFsyGbGnxCC3o%2B3TGKw65IG7AgAAAAAMAAAQAAAAAAAAAAAAAAAAABIQ%2FyAHtqrTgMkPugdaM%2Fv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJ1exej%2BaCKy9nG%2BRXG999sjDnlFh4MUgBpssOU2CPwmtjJ4o%2Bd7b%2Bcoutjs1AZQ5wWyzLikfunbKncNXliLIoaHto%3D&product=bitbucket)
-- Replay (no install): https://jemimamanwana.github.io/never-twice/
+- Landing page: https://jemimamanwana.github.io/never-twice/
+- Replay (no install): https://jemimamanwana.github.io/never-twice/replay/
 - Code: https://github.com/jemimamanwana/never-twice
 - Codelab (10 minutes): https://github.com/jemimamanwana/never-twice/blob/main/docs/CODELAB.md
 

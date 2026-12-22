@@ -69,25 +69,29 @@
     <h2 id="gates-title">One memory, three gates</h2>
     <p class="section-lede">The memory is a ledger of guardrails, read from Confluence ADRs, postmortems and decision macros and from Jira incident threads. Each one keeps its receipt: the source, who decided, and when. Three gates consult it.</p>
 
-    <article class="gate">
+    <article class="gate text-only">
       <div class="gate-text">
         <h3>The work item, in Jira</h3>
         <p>The Never Twice panel says <q>This would repeat INC-12</q> while the ticket is still being written, then names the decision it breaks. The workflow gate won't let it move to In Progress until someone with authority signs off, with a reason.</p>
       </div>
+      <!-- screenshots hidden until docs/img has them:
       <div class="shots">
         <img src="img/panel.png" width="840" height="560" loading="lazy" alt="The Never Twice panel on a retry ticket: repeat incident INC-12 first, then the ADR-007 conflict, each with evidence.">
         <img src="img/gate.png" width="840" height="560" loading="lazy" alt="The Jira transition to In Progress blocked by the Never Twice gate, with the reason.">
       </div>
+      -->
     </article>
 
-    <article class="gate">
+    <article class="gate text-only">
       <div class="gate-text">
         <h3>The code, in Bitbucket</h3>
         <p>A pull request that retries a charge without an idempotency key is blocked at merge, citing INC-12 and what it cost last time. The same retry with one key reused on every attempt passes. An approval from a listed approver is the sign-off.</p>
       </div>
+      <!-- screenshots hidden until docs/img has them:
       <div class="shots">
         <img src="img/merge.png" width="840" height="560" loading="lazy" alt="A Bitbucket pull request blocked by the Never Twice merge check, citing INC-12.">
       </div>
+      -->
     </article>
 
     <article class="gate">
@@ -100,24 +104,25 @@
       </div>
     </article>
 
-    <article class="gate evidence">
+    <article class="gate text-only evidence">
       <div class="gate-text">
         <h3>Every sign-off, on the record</h3>
         <p>Never Twice HQ exports an evidence pack: the incident, what it caught, and every exception with who signed off and their role. A SHA-256 over the pack lets an auditor check it offline.</p>
       </div>
+      <!-- screenshots hidden until docs/img has them:
       <div class="shots">
         <img src="img/hq.png" width="840" height="560" loading="lazy" alt="Never Twice HQ, Evidence tab, with an exported evidence pack.">
       </div>
+      -->
     </article>
   </section>
 
   <section class="film" aria-labelledby="film-title">
     <h2 id="film-title">The film</h2>
-    <!-- To embed the film, replace this div with:
-         <div class="film-frame"><iframe src="https://www.youtube-nocookie.com/embed/VIDEO_ID" title="Never Twice, the film" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div> -->
     <div class="film-frame">
-      <p><strong>Film: coming 22 Dec</strong>Until then, the replay shows the same screens on demo data.</p>
+      <iframe src="https://www.youtube-nocookie.com/embed/SlZaysmQ4zk?autoplay=1" srcdoc="&lt;!DOCTYPE html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;title&gt;Never Twice, the film&lt;/title&gt;&lt;style&gt;html,body{margin:0;height:100%;background:#0F1A2B}a{display:block;height:100%;position:relative}img{width:100%;height:100%;object-fit:cover;display:block}span{position:absolute;left:6.9%;top:76%;background:#F5B843;color:#0F1A2B;font:600 clamp(13px,3.2vw,22px) system-ui,sans-serif;padding:.7em 1.2em;border-radius:8px;white-space:nowrap}a:focus-visible span,a:hover span{outline:3px solid #EEF2F7;outline-offset:3px}&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;a href=&quot;https://www.youtube-nocookie.com/embed/SlZaysmQ4zk?autoplay=1&quot;&gt;&lt;img src=&quot;img/film-poster.png&quot; alt=&quot;&quot;&gt;&lt;span&gt;Play the film&lt;/span&gt;&lt;/a&gt;&lt;/body&gt;&lt;/html&gt;" title="Never Twice, the film (YouTube)" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
     </div>
+    <p class="note">Or watch it on YouTube: <a href="https://youtu.be/SlZaysmQ4zk">youtu.be/SlZaysmQ4zk</a>.</p>
   </section>
 
   <section class="facts" aria-labelledby="facts-title">

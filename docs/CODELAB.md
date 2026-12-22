@@ -4,6 +4,8 @@ Each step says what to click, what you should see, and what to do if you don't. 
 
 **Before you start:** a Jira Cloud site with Confluence where you're an admin, and an empty Jira project (company-managed if you want the workflow gate in step 4). Rovo must be on for step 7. About 10 minutes, plus a few for Bitbucket.
 
+Prefer to watch first? The film: [https://youtu.be/SlZaysmQ4zk](https://youtu.be/SlZaysmQ4zk).
+
 The demo data is fictional: Kopano Pay, its people, incidents and amounts are invented.
 
 ---
